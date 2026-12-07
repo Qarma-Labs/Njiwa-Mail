@@ -479,7 +479,7 @@ function Editor({ id, saved, row }: { id: string; saved: Issue; row?: Row }) {
             <iframe
               title={phrase("Preview")}
               sandbox=""
-              className="mx-auto h-[30rem] w-full rounded border bg-white"
+              className="mx-auto h-[30rem] w-full rounded border bg-card"
               style={phone ? { maxWidth: 375 } : undefined}
               srcDoc={
                 preview.html +

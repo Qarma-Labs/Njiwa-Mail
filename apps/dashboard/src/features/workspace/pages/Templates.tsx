@@ -980,7 +980,7 @@ function Editor({ id }: { id: string }) {
                       title={phrase("HTML preview")}
                       sandbox=""
                       srcDoc={preview.html}
-                      className="h-64 w-full rounded border bg-white"
+                      className="h-64 w-full rounded border bg-card"
                     />
                   ) : null}
                   <pre className="whitespace-pre-wrap rounded bg-muted/40 p-3 font-sans text-xs">

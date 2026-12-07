@@ -80,7 +80,7 @@ export function MultiSelect({
       <select
         id={id}
         multiple
-        className="block w-full rounded-md border bg-background p-2"
+        className="block w-full rounded-md border border-input bg-card p-2"
         value={value}
         onChange={(e) => onChange(Array.from(e.target.selectedOptions, (o) => o.value))}
       >

@@ -459,7 +459,7 @@ function Reader({ id, onClose }: { id: string; onClose: () => void }) {
                   title={phrase("Message HTML (sandboxed)")}
                   sandbox=""
                   referrerPolicy="no-referrer"
-                  className="h-[28rem] w-full rounded border bg-white"
+                  className="h-[28rem] w-full rounded border bg-card"
                   src={`/admin/v1${api.base}/inbox/${id}/html`}
                 />
               ) : (
@@ -1871,7 +1871,7 @@ export function CaptureDetail() {
                   title={phrase("Captured HTML (sandboxed)")}
                   sandbox=""
                   srcDoc={s(c.html)}
-                  className="h-[32rem] w-full rounded border bg-white"
+                  className="h-[32rem] w-full rounded border bg-card"
                 />
               ) : (
                 <p className="text-sm text-muted-foreground">{phrase("(no HTML part)")}</p>
