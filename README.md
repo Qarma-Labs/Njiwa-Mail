@@ -132,6 +132,10 @@ curl -X POST https://mail-api.example.com/v1/emails \
 Sandbox keys (`dmk_sbx_…`) never contact SMTP; messages end as `captured` (inspect with `njiwa-mail capture show -id ID`).
 Live keys (`dmk_liv_…`) submit through the active delivery profile (managed Postfix or your existing SMTP server; Mailcow is optional), initially only to recipients on the environment allowlist.
 
+## MCP for agents
+
+`njiwa-mail mcp` is a local MCP server for coding agents. It reads `NJIWA_MAIL_URL` and `NJIWA_MAIL_API_KEY`, speaks MCP on stdin and stdout, and forwards each tool to `/v1`. It does not open the database and it does not call `/admin/v1`. If either variable is missing, it exits before the handshake. Use it when an agent should send or read mail during a task. Application code should keep calling HTTP. Details: [docs/INTEGRATION.md](docs/INTEGRATION.md) and [the public guide](apps/docs/content/docs/guides/mcp.mdx).
+
 **Public developer documentation** (landing page, quickstart, API reference, webhooks, setup guides, `llms.txt`, per-page Markdown, an agent skill): built from [apps/docs/](apps/docs/), deployed with [docs/public-portal/DEPLOY.md](docs/public-portal/DEPLOY.md), contributed to with [docs/public-portal/CONTRIBUTING.md](docs/public-portal/CONTRIBUTING.md). It is a static site you publish yourself; there is no central hosted instance.
 
 Full contract: [docs/openapi.yaml](docs/openapi.yaml) (application API) and [docs/openapi-admin.yaml](docs/openapi-admin.yaml) (admin API); every route and table: [docs/ENDPOINTS.md](docs/ENDPOINTS.md). Client libraries/integration guide: [docs/INTEGRATION.md](docs/INTEGRATION.md), code in curl, Go, Node and Python: [docs/EXAMPLES.md](docs/EXAMPLES.md). Problem and error codes: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).

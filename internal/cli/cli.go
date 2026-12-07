@@ -32,6 +32,7 @@ import (
 	"github.com/njiwa-tz/mail/internal/installer/managed"
 	"github.com/njiwa-tz/mail/internal/installer/preflight"
 	"github.com/njiwa-tz/mail/internal/mailer"
+	"github.com/njiwa-tz/mail/internal/mcpmail"
 	"github.com/njiwa-tz/mail/internal/mtaagent"
 	"github.com/njiwa-tz/mail/internal/objstore"
 	"github.com/njiwa-tz/mail/internal/secure"
@@ -45,6 +46,8 @@ const usage = `njiwa-mail <command>
 
 Runtime:
   serve                       run the HTTP API (application API + admin API)
+  mcp                         MCP server on stdin/stdout for agents. Reads NJIWA_MAIL_URL and NJIWA_MAIL_API_KEY
+                              and forwards tools to the public /v1 API. Does not open the database.
   worker                      run the dispatch worker and the webhook delivery worker
   inbound                     run the private SMTP listener and the inbound/bounce parser
   scheduler                   run periodic jobs: retention, lease recovery, DNS checks, bounce-rate alerts
@@ -151,6 +154,21 @@ func Run(args []string) {
 		runInstaller(context.Background(), nil, args[1:])
 		return
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	// mcp speaks stdio and only calls the public HTTP API. It must not load
+	// configuration or open the database. A missing URL or key exits inside
+	// runMCP, before the MCP handshake.
+	if args[0] == "mcp" {
+		runMCP(ctx, args[1:])
+		return
+	}
+	runWithDatabase(ctx, args)
+}
+
+// runWithDatabase loads configuration, opens the database, and runs every
+// command except mcp.
+func runWithDatabase(ctx context.Context, args []string) {
 	cfg, err := config.Load()
 	if err != nil {
 		die(err)
@@ -160,9 +178,6 @@ func Run(args []string) {
 		lvl = slog.LevelDebug
 	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: lvl})))
-
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 
 	pool, err := db.Open(ctx, cfg.DatabaseURL)
 	if err != nil {
@@ -388,6 +403,15 @@ func smtpTransport(cfg *config.Config) *mailer.SMTP {
 			Password: cfg.SMTP.Password, Implicit: cfg.SMTP.Implicit, HeloName: cfg.SMTP.HeloName, Timeout: cfg.SMTP.Timeout}))
 	}
 	return primary
+}
+
+func runMCP(ctx context.Context, args []string) {
+	if len(args) != 0 {
+		die(errors.New("usage: njiwa-mail mcp"))
+	}
+	if err := mcpmail.Run(ctx); err != nil && ctx.Err() == nil {
+		die(err)
+	}
 }
 
 func serve(ctx context.Context, cfg *config.Config, svc *service.Service) {

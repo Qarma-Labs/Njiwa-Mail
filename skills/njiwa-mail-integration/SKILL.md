@@ -30,6 +30,27 @@ Njiwa-Mail is a **self-hosted** transactional email service. There is no central
 | Diagnose DNS or domain readiness | `references/dns.md` |
 | Managed Postfix vs existing SMTP | `references/transports.md` |
 
+## MCP tools vs HTTP
+
+When you are an agent acting on the user's own instance during a task, and `njiwa-mail mcp` is configured, use its tools. The tool list and the config are documented at `/docs/guides/mcp.md`. When you are writing the application's code, call HTTP as below. The ground rules above stay in force for both: one `Idempotency-Key` per logical send, reused on retry; `submitted` is not delivery; sandbox keys never leave the server. The process reads `NJIWA_MAIL_URL` (origin, no path) and `NJIWA_MAIL_API_KEY` and exits before the MCP handshake if either is missing. It forwards to `/v1` only.
+
+```json
+{
+  "mcpServers": {
+    "njiwa-mail": {
+      "command": "njiwa-mail",
+      "args": ["mcp"],
+      "env": {
+        "NJIWA_MAIL_URL": "https://mail-api.example.com",
+        "NJIWA_MAIL_API_KEY": "dmk_sbx_…"
+      }
+    }
+  }
+}
+```
+
+Tools: `send_email`, `send_batch`, `get_email`, `cancel_email`, `verify_addresses`, `upsert_contact`, `delete_contact`, `list_lists`, `list_suppressions`, `add_suppression`, `remove_suppression`, `list_inbound`, `get_inbound`. Raw `subject` / `html` / `text` need `emails:send_raw`; the API enforces that. `get_email` is metadata only. Inbound tools return JSON metadata, not attachment bytes.
+
 ## The call
 
 ```bash

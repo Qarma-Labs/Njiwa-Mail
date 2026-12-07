@@ -9,3 +9,5 @@ A read-only Model Context Protocol server over these docs is being considered af
 It would never send email, change DNS, read SMTP or DNS secrets, or reach any private data, and it would not need authentication because it would only serve public text.
 
 Until it exists, agents should use [`/llms.txt`](/llms.txt), the `.md` pages and [`/openapi.yaml`](/openapi.yaml).
+
+Sending and reading mail is a different server, and it is built: [`njiwa-mail mcp`](/docs/guides/mcp) forwards tools to `/v1` with a project API key. It is not this documentation search tool.

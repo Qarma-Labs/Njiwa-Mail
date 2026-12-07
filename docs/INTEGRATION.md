@@ -136,6 +136,33 @@ page, STARTTLS (or TLS from the first byte), AUTH PLAIN with any username and an
 password. Each envelope recipient becomes one message with the same rules and statuses as `POST /v1/emails`; the reply is
 `250 Queued as <ids>`. `451` means try again later; `550` and `554` are permanent and name the reason.
 
+## MCP for agents
+
+Coding agents (Cursor, Claude, and anything else that speaks MCP) can call this API through a local process. `njiwa-mail mcp` speaks MCP on stdin and stdout and forwards each tool to `/v1` with the same API key and scopes an app already uses. It does not open the database and it does not call `/admin/v1`.
+
+`NJIWA_MAIL_URL` is the instance origin with no path. `NJIWA_MAIL_API_KEY` is one project key (`dmk_sbx_…` or `dmk_liv_…`). If either is missing, the process exits before the MCP handshake.
+
+```json
+{
+  "mcpServers": {
+    "njiwa-mail": {
+      "command": "njiwa-mail",
+      "args": ["mcp"],
+      "env": {
+        "NJIWA_MAIL_URL": "https://mail-api.example.com",
+        "NJIWA_MAIL_API_KEY": "dmk_sbx_…"
+      }
+    }
+  }
+}
+```
+
+Use the MCP tools when an agent should send or read mail on an instance during a task. Write HTTP (or the Go or TypeScript client above) when the application itself sends mail. The rules in this document still apply either way: one `Idempotency-Key` per logical send, reuse it on retry, `submitted` is not delivery, and sandbox keys never leave the server. Raw `subject`, `html`, and `text` need `emails:send_raw`. The tools do not hide an operation the key cannot perform; the API returns 403.
+
+Tools: `send_email`, `send_batch`, `get_email`, `cancel_email`, `verify_addresses`, `upsert_contact`, `delete_contact`, `list_lists`, `list_suppressions`, `add_suppression`, `remove_suppression`, `list_inbound`, `get_inbound`.
+
+`get_email` returns the API's metadata only. It does not include the recipient or the body. `list_inbound` and `get_inbound` return the JSON those routes already return. Attachment bytes stay out.
+
 ## 6. Webhooks
 
 Subscribe in the operator UI or `POST /admin/v1/webhooks`. Payloads contain ids and states, not bodies or tokens. Verify `X-DM-Signature` before trusting the body. The app stores the message id returned by send if it needs to match a later `email.bounced` event to a user.

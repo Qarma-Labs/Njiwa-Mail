@@ -1,0 +1,64 @@
+---
+title: MCP for agents
+description: Run njiwa-mail mcp so a coding agent can send and read mail on your own instance through the public API.
+---
+
+`njiwa-mail mcp` is a local Model Context Protocol server. Cursor, Claude, and any other MCP client start it on the same machine as the agent. It speaks MCP on stdin and stdout and forwards each tool to your instance's `/v1` API.
+
+It does not open the database and it does not call `/admin/v1`. Scopes, idempotency, and sandbox capture stay exactly as they are for an application key.
+
+This is not the optional [documentation search MCP](/docs/planned/documentation-mcp). That one is not built. This one sends and reads mail.
+
+## Configure
+
+`NJIWA_MAIL_URL` is the origin of your instance, with no path. `NJIWA_MAIL_API_KEY` is one project key (`dmk_sbx_…` or `dmk_liv_…`). If either is missing, the process exits before the MCP handshake. Keep the key in the agent config on that machine. Do not put it in a browser, a frontend build, or a repository.
+
+```json
+{
+  "mcpServers": {
+    "njiwa-mail": {
+      "command": "njiwa-mail",
+      "args": ["mcp"],
+      "env": {
+        "NJIWA_MAIL_URL": "https://mail-api.example.com",
+        "NJIWA_MAIL_API_KEY": "dmk_sbx_…"
+      }
+    }
+  }
+}
+```
+
+The `njiwa-mail` binary is the one you build from this repository (`go build -o njiwa-mail .`). Point `command` at that binary if it is not on `PATH`.
+
+## When to use it
+
+Use these tools when an agent should send or read mail on an instance during a task. When you are writing the application's own code, call HTTP (or the [Go](/docs/guides/go) or [TypeScript](/docs/sdks) client) instead.
+
+The same rules apply either way:
+
+- One `Idempotency-Key` per logical send. Reuse that key on retry. A new event gets a new key.
+- `submitted` means the mail server accepted the message. It is not delivery.
+- Sandbox keys never leave the server and never send mail.
+- Raw `subject`, `html`, and `text` need the scope `emails:send_raw`. The API returns 403 when the key lacks a scope. The tools do not hide that operation.
+
+## Tools
+
+| Tool | API | Scope |
+|---|---|---|
+| `send_email` | `POST /v1/emails` | `emails:send` (raw body also needs `emails:send_raw`) |
+| `send_batch` | `POST /v1/emails/batch` | `emails:send` |
+| `get_email` | `GET /v1/emails/{id}` | `emails:read` |
+| `cancel_email` | `POST /v1/emails/{id}/cancel` | `emails:send` |
+| `verify_addresses` | `POST /v1/addresses/verify` | `addresses:verify` |
+| `upsert_contact` | `POST /v1/contacts` | `contacts:manage` |
+| `delete_contact` | `DELETE /v1/contacts/{ref}` | `contacts:manage` |
+| `list_lists` | `GET /v1/lists` | `contacts:manage` |
+| `list_suppressions` | `GET /v1/suppressions` | `suppressions:manage` |
+| `add_suppression` | `POST /v1/suppressions` | `suppressions:manage` |
+| `remove_suppression` | `DELETE /v1/suppressions/{id}` | `suppressions:manage` |
+| `list_inbound` | `GET /v1/inbound` | `inbound:read` |
+| `get_inbound` | `GET /v1/inbound/{id}` | `inbound:read` |
+
+`get_email` returns the API's metadata only. It does not include the recipient or the body. `list_inbound` and `get_inbound` return the JSON those routes already return. Attachment bytes are not included.
+
+`cancel_email` works only while the message is `queued` or `scheduled`.
