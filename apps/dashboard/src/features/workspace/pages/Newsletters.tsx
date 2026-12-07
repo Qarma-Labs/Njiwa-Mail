@@ -483,7 +483,7 @@ function Editor({ id, saved, row }: { id: string; saved: Issue; row?: Row }) {
               style={phone ? { maxWidth: 375 } : undefined}
               srcDoc={
                 preview.html +
-                '<p style="font:12px Arial;color:#666;text-align:center">' +
+                '<p style="font:12px Arial;color:#615e57;text-align:center">' +
                 "Unsubscribe link (added when sent)</p>"
               }
             />
