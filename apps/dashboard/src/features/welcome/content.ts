@@ -120,7 +120,7 @@ export const content = {
       {
         question: "Can I send newsletters?",
         answer:
-          "No. Njiwa-Mail is for transactional email: login codes, password resets, receipts and notices.",
+          "Yes. Write a newsletter in the workspace and send it to a list or segment. Njiwa-Mail also sends transactional email: login codes, password resets, receipts and notices.",
       },
       {
         question: "How do I know an email arrived?",

@@ -122,7 +122,7 @@ export const contentSw = {
       {
         question: "Naweza kutuma majarida?",
         answer:
-          "Hapana. Njiwa-Mail ni kwa barua pepe za muamala: misimbo ya kuingia, kuweka upya nenosiri, risiti na taarifa.",
+          "Ndiyo. Andika jarida katika eneo la kazi na ulitume kwa orodha au sehemu. Njiwa-Mail pia hutuma barua pepe za muamala: misimbo ya kuingia, kuweka upya nenosiri, risiti na taarifa.",
       },
       {
         question: "Ninajuaje barua pepe imefika?",
