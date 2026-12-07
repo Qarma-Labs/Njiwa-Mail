@@ -735,6 +735,10 @@ export function ApiDocs() {
           </div>
           <p className="mt-3 text-xs text-muted-foreground">
             {phrase("For coding agents")}:{" "}
+            <Link className="underline" to={to("agent-setup")}>
+              {phrase("Agent setup")}
+            </Link>
+            {" · "}
             <a
               className="underline"
               href={welcomeLinks.docs.replace(/\/+$/, "") + "/llms.txt"}
