@@ -1,0 +1,42 @@
+---
+title: Add live chat to a website
+description: Turn on the chat in the dashboard, allow your website, paste one script tag, and answer visitors from Conversations.
+---
+
+Live chat is on for an instance unless `CHAT_ENABLED=false`. With it off, the dashboard hides Live chat and the public routes answer `404 chat_disabled`. Change the variable and restart the api, worker and scheduler.
+
+## 1. Create the chat
+
+In the project, open **Live chat** and choose **New chat**. Give it a name and the website that will show it, such as `https://example.com`. Include the scheme and no path. Choose **Create chat**.
+
+The next screen is the one line to paste. That is the whole setup. Title, welcome text, links, the reply address and signed-in visitors are under **More settings** when you edit the chat later. Use Live for a real website. A Sandbox chat stays on this server.
+
+## 2. Paste one line into the page
+
+```html
+<script src="https://mail.example.com/v1/chat/CHAT_ID/widget.js" async></script>
+```
+
+Replace the host with your instance and `CHAT_ID` with the id from the dashboard. The widget sets no cookies. It remembers the conversation in this browser's `localStorage`.
+
+## 3. Answer
+
+Open **Conversations**. A visitor's message shows up there, and your reply appears on their open page within a few seconds.
+
+If their page has gone quiet, the scheduler emails the reply to the address they left. That mail is `submitted` when your mail server accepts it. It is not a delivery receipt. Without a reply sender or a default sender, the email stays pending.
+
+**Canned replies** are short answers you can insert. **Chat analytics** counts conversations, answered and unanswered, and how long the first answer took.
+
+## Signed-in visitors
+
+By default the visitor types an email and nothing proves it is theirs. If your site already knows who is signed in, your server can sign that address. The conversation is then marked identified, and the visitor cannot change the email. The secret and the HMAC steps are in [Live chat](/docs/api/chat). Keep the identity secret on your server.
+
+## What the proxy must allow
+
+Each open visitor page, and each open Conversations page, holds one event stream for about 25 minutes. The widget reconnects by itself. `deploy/nginx.conf` turns buffering off for those two paths and sets a 30 minute read timeout. A proxy that buffers `text/event-stream`, or that closes `/v1/` after 30 seconds, drops the chat.
+
+Set `TRUST_PROXY=true` when Njiwa-Mail sits behind that proxy, so each visitor has their own rate limit and a ban does not apply to everyone sharing the proxy address.
+
+## Limits
+
+A new conversation is limited per address (3 a minute, 10 an hour), per chat and per project. A conversation accepts 20 messages a minute and 300 in total. Over a limit the answer is `429` with `Retry-After`. Spam that would be quarantined on a form is refused (`422 spam_rejected`). An origin that is not on the allowlist is `403 origin_not_allowed`.

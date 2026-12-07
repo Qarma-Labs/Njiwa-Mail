@@ -109,7 +109,7 @@ type Config struct {
 	// UpdateCheckURL (UPDATE_CHECK_URL) is an https release feed for the operator's update check;
 	// empty (default) = no check and no outbound request.
 	UpdateCheckURL string
-	// ChatEnabled (CHAT_ENABLED) turns on the live chat widget; off by default.
+	// ChatEnabled (CHAT_ENABLED) turns on the live chat widget. On unless set to false.
 	ChatEnabled bool
 	// SSOAllowedNetworks (SSO_ALLOWED_NETWORKS, comma-separated CIDRs) are non-public networks the
 	// server may reach when it talks to an identity provider, for one inside your own network.
@@ -139,7 +139,11 @@ type S3Config struct {
 }
 
 func boolVar(name string) (bool, error) {
-	switch strings.ToLower(get(name, "false")) {
+	return boolVarDefault(name, "false")
+}
+
+func boolVarDefault(name, def string) (bool, error) {
+	switch strings.ToLower(get(name, def)) {
 	case "true", "1", "yes":
 		return true, nil
 	case "false", "0", "no":
@@ -390,7 +394,7 @@ func Load() (*Config, error) {
 	if c.FormsEnabled, err = boolVar("FORMS_ENABLED"); err != nil {
 		return nil, err
 	}
-	if c.ChatEnabled, err = boolVar("CHAT_ENABLED"); err != nil {
+	if c.ChatEnabled, err = boolVarDefault("CHAT_ENABLED", "true"); err != nil {
 		return nil, err
 	}
 	if c.UpdateCheckURL = get("UPDATE_CHECK_URL", ""); c.UpdateCheckURL != "" {

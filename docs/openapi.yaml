@@ -27,7 +27,7 @@ tags:
   - { name: Unsubscribe, description: Public one-click unsubscribe for bulk mail }
   - { name: Web view, description: Public "view in browser" copies of sent messages }
   - { name: Forms, description: Contact forms posted from a website (off unless the operator turns forms on) }
-  - { name: Chat, description: Live chat widget for a website (off unless the operator turns chat on) }
+  - { name: Chat, description: Live chat widget for a website (on unless the operator sets CHAT_ENABLED=false) }
   - { name: Health, description: Liveness and readiness }
 paths:
   /v1/emails:
@@ -420,8 +420,8 @@ paths:
       summary: The chat widget script
       description: |
         One static script. Add it to a page with `<script src="https://YOUR-HOST/v1/chat/CHAT_ID/widget.js" async></script>`.
-        It shows a chat button, a home screen (announcement and links) and the conversation. Create the chat in the dashboard first;
-        it is off unless the operator set `CHAT_ENABLED`.
+        It shows a chat button, a home screen (announcement and links) and the conversation. Create the chat in the dashboard first.
+        Live chat is on unless the operator set `CHAT_ENABLED=false`.
       security: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

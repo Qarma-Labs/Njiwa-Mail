@@ -560,11 +560,16 @@ forms](../apps/docs/content/docs/api/forms.mdx).
   The CSV export returns decrypted field values (at most 20,000 rows), so every export is written to the audit log as
   `form_submission.export`.
 
-## Live chat (off by default)
+## Live chat
 
-Set `CHAT_ENABLED=true` and restart to let projects add a chat widget to their websites. Until then the public chat routes
-answer `404 chat_disabled`, the dashboard hides the Chat entries and the email follow-up job does nothing. Public docs:
+Live chat is on unless `CHAT_ENABLED=false`. With it off, the public chat routes answer `404 chat_disabled`, the dashboard
+hides the Chat entries and the email follow-up job does nothing. Restart after changing it. Public docs:
+[Add live chat to a website](../apps/docs/content/docs/guides/live-chat.mdx) and
 [Live chat](../apps/docs/content/docs/api/chat.mdx).
+
+The visitor page and the Conversations page each hold an event stream. `deploy/nginx.conf` turns buffering off for those
+paths and allows them 30 minutes. A proxy that buffers `text/event-stream`, or that closes `/v1/` after 30 seconds, drops
+the conversation.
 
 - Public routes under `/v1/chat/{id}/…` are guarded by the chat's origin allowlist, per-address / per-chat / per-workspace
   limits, the spam score and the workspace's form filters, and (after the first message) a per-conversation session token

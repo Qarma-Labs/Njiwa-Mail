@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { docsHome, welcomeLinks } from "@/features/welcome/config";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { usePhrase } from "@/features/i18n/i18n";
 import { cn } from "@/lib/utils";
@@ -105,9 +106,22 @@ export function ChatWidgets() {
           "Add a chat to your website with one script tag. Visitors write to you, you answer from the dashboard, and an answer reaches them by email if they have left.",
         )}
         action={
-          <Button onClick={() => setEditing({ draft: blank })}>
-            <Plus size={16} /> {phrase("New chat")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {docsHome(welcomeLinks.docs) ? (
+              <Button asChild variant="outline">
+                <a
+                  href={docsHome(welcomeLinks.docs) + "/guides/live-chat"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {phrase("Live chat guide")}
+                </a>
+              </Button>
+            ) : null}
+            <Button onClick={() => setEditing({ draft: blank })}>
+              <Plus size={16} /> {phrase("New chat")}
+            </Button>
+          </div>
         }
       />
       <div className="mb-4">
@@ -121,7 +135,7 @@ export function ChatWidgets() {
             <Empty
               title={phrase("No chats")}
               description={phrase(
-                "Create a chat, list the websites allowed to show it, then paste the script tag into your pages.",
+                "Name the chat and the website it appears on. You then get one line to paste.",
               )}
               action={
                 <Button onClick={() => setEditing({ draft: blank })}>{phrase("New chat")}</Button>
@@ -231,7 +245,7 @@ export function ChatWidgets() {
         onClose={() => setEditing(null)}
         onSaved={(created) => {
           setEditing(null);
-          if (created) setSecret(created);
+          if (created) setEmbed({ id: created.id });
           refresh();
         }}
         api={api}
@@ -328,12 +342,8 @@ function WidgetDialog({
         onSaved();
       } else {
         // The identity secret of a new chat is shown once, right after it is created.
-        const r = await api.send<{ id: string; identity_secret: string }>(
-          "/chat/widgets",
-          "POST",
-          body,
-        );
-        onSaved({ id: r.id, name: f.name.trim(), secret: r.identity_secret });
+        const r = await api.send<{ id: string }>("/chat/widgets", "POST", body);
+        onSaved({ id: r.id, name: f.name.trim(), secret: "" });
       }
     } catch (e) {
       setError(errorMessage(e));
@@ -344,7 +354,11 @@ function WidgetDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogTitle>{phrase(state?.id ? "Edit chat" : "New chat")}</DialogTitle>
         <DialogDescription>
-          {phrase("Only the websites you list can show this chat.")}
+          {phrase(
+            state?.id
+              ? "Only the websites you list can show this chat."
+              : "Name it and say which website shows it. You get the line to paste next.",
+          )}
         </DialogDescription>
         <div className="grid gap-3">
           <Field label={phrase("Name")}>
@@ -352,103 +366,34 @@ function WidgetDialog({
               className={inputClass}
               value={f.name}
               onChange={(e) => setF({ ...f, name: e.target.value })}
+              autoFocus
             />
           </Field>
           <Field
-            label={phrase("Allowed websites")}
-            hint={phrase("One per line, for example https://www.example.com")}
-          >
-            <textarea
-              className={textareaClass}
-              rows={3}
-              value={f.origins}
-              onChange={(e) => setF({ ...f, origins: e.target.value })}
-            />
-          </Field>
-          <Field label={phrase("Title")} hint={phrase("Shown at the top of the chat window.")}>
-            <input
-              className={inputClass}
-              value={f.title}
-              onChange={(e) => setF({ ...f, title: e.target.value })}
-            />
-          </Field>
-          <Field label={phrase("Welcome text")}>
-            <textarea
-              className={textareaClass}
-              rows={2}
-              value={f.welcome}
-              onChange={(e) => setF({ ...f, welcome: e.target.value })}
-            />
-          </Field>
-          <Field
-            label={phrase("Announcement")}
-            hint={phrase("Optional notice on the home screen, for example opening hours.")}
-          >
-            <textarea
-              className={textareaClass}
-              rows={2}
-              value={f.announcement}
-              onChange={(e) => setF({ ...f, announcement: e.target.value })}
-            />
-          </Field>
-          <Field
-            label={phrase("Home screen links")}
-            hint={phrase("One per line as: Label | https://address. Up to 8.")}
-          >
-            <textarea
-              className={textareaClass}
-              rows={3}
-              value={f.links}
-              onChange={(e) => setF({ ...f, links: e.target.value })}
-            />
-          </Field>
-          <Field
-            label={phrase("When nobody is around")}
-            hint={phrase("Optional text telling visitors when to expect an answer.")}
-          >
-            <input
-              className={inputClass}
-              value={f.offline}
-              onChange={(e) => setF({ ...f, offline: e.target.value })}
-            />
-          </Field>
-          <Field
-            label={phrase("Send email answers from")}
+            label={phrase(state?.id ? "Allowed websites" : "Website")}
             hint={phrase(
-              "A verified sender address on your domain. Used when a visitor has left before the answer.",
+              state?.id
+                ? "One per line, for example https://www.example.com"
+                : "For example https://example.com",
             )}
           >
-            <input
-              className={inputClass}
-              type="email"
-              value={f.reply_from}
-              onChange={(e) => setF({ ...f, reply_from: e.target.value })}
-            />
+            {state?.id ? (
+              <textarea
+                className={textareaClass}
+                rows={3}
+                value={f.origins}
+                onChange={(e) => setF({ ...f, origins: e.target.value })}
+              />
+            ) : (
+              <input
+                className={inputClass}
+                placeholder="https://example.com"
+                value={f.origins}
+                onChange={(e) => setF({ ...f, origins: e.target.value })}
+              />
+            )}
           </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={f.enabled}
-              onChange={(e) => setF({ ...f, enabled: e.target.checked })}
-            />
-            {phrase("Show the chat on your websites")}
-          </label>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1"
-              checked={f.require_identity}
-              onChange={(e) => setF({ ...f, require_identity: e.target.checked })}
-            />
-            <span>
-              {phrase("Only identified visitors")}
-              <span className="block text-xs text-muted-foreground">
-                {phrase(
-                  "Refuse visitors your website has not vouched for with a signed identity. See Identity on the chat.",
-                )}
-              </span>
-            </span>
-          </label>
+          {state?.id ? <ChatExtras f={f} setF={setF} /> : null}
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}
@@ -458,13 +403,108 @@ function WidgetDialog({
             <Button variant="outline" onClick={onClose}>
               {phrase("Cancel")}
             </Button>
-            <Button onClick={save} disabled={!f.name.trim()}>
-              {phrase("Save")}
+            <Button onClick={save} disabled={!f.name.trim() || !f.origins.trim()}>
+              {phrase(state?.id ? "Save" : "Create chat")}
             </Button>
           </div>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ChatExtras({ f, setF }: { f: Draft; setF: (next: Draft) => void }) {
+  const phrase = usePhrase();
+  return (
+    <details className="rounded-lg border px-3 py-2">
+      <summary className="cursor-pointer text-sm font-medium">{phrase("More settings")}</summary>
+      <div className="grid gap-3 pt-3">
+        <Field label={phrase("Title")} hint={phrase("Shown at the top of the chat window.")}>
+          <input
+            className={inputClass}
+            value={f.title}
+            onChange={(e) => setF({ ...f, title: e.target.value })}
+          />
+        </Field>
+        <Field label={phrase("Welcome text")}>
+          <textarea
+            className={textareaClass}
+            rows={2}
+            value={f.welcome}
+            onChange={(e) => setF({ ...f, welcome: e.target.value })}
+          />
+        </Field>
+        <Field
+          label={phrase("Announcement")}
+          hint={phrase("Optional notice on the home screen, for example opening hours.")}
+        >
+          <textarea
+            className={textareaClass}
+            rows={2}
+            value={f.announcement}
+            onChange={(e) => setF({ ...f, announcement: e.target.value })}
+          />
+        </Field>
+        <Field
+          label={phrase("Home screen links")}
+          hint={phrase("One per line as: Label | https://address. Up to 8.")}
+        >
+          <textarea
+            className={textareaClass}
+            rows={3}
+            value={f.links}
+            onChange={(e) => setF({ ...f, links: e.target.value })}
+          />
+        </Field>
+        <Field
+          label={phrase("When nobody is around")}
+          hint={phrase("Optional text telling visitors when to expect an answer.")}
+        >
+          <input
+            className={inputClass}
+            value={f.offline}
+            onChange={(e) => setF({ ...f, offline: e.target.value })}
+          />
+        </Field>
+        <Field
+          label={phrase("Send email answers from")}
+          hint={phrase(
+            "A verified sender address on your domain. Used when a visitor has left before the answer.",
+          )}
+        >
+          <input
+            className={inputClass}
+            type="email"
+            value={f.reply_from}
+            onChange={(e) => setF({ ...f, reply_from: e.target.value })}
+          />
+        </Field>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={f.enabled}
+            onChange={(e) => setF({ ...f, enabled: e.target.checked })}
+          />
+          {phrase("Show the chat on your websites")}
+        </label>
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={f.require_identity}
+            onChange={(e) => setF({ ...f, require_identity: e.target.checked })}
+          />
+          <span>
+            {phrase("Only identified visitors")}
+            <span className="block text-xs text-muted-foreground">
+              {phrase(
+                "Refuse visitors your website has not vouched for with a signed identity. See Identity on the chat.",
+              )}
+            </span>
+          </span>
+        </label>
+      </div>
+    </details>
   );
 }
 

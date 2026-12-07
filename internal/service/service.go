@@ -89,8 +89,8 @@ type Options struct {
 	UpdateCheckURL string
 	// UpdateHTTPClient is the client for that request; nil uses a plain one with a timeout. Tests set it.
 	UpdateHTTPClient *http.Client
-	// ChatEnabled turns on the live chat widget (CHAT_ENABLED). Off by default:
-	// the public chat endpoints answer 404 and the workspace pages are hidden.
+	// ChatEnabled turns on the live chat widget (CHAT_ENABLED). On unless set to false:
+	// with it off, the public chat endpoints answer 404 and the workspace pages are hidden.
 	ChatEnabled bool
 	// SSOAllowedNetworks are non-public networks the identity-provider client may reach (SSO_ALLOWED_NETWORKS).
 	SSOAllowedNetworks []netip.Prefix

@@ -18,9 +18,15 @@ func baseEnv(t *testing.T) {
 func TestAttachmentStoreSettings(t *testing.T) {
 	baseEnv(t)
 	c, err := Load()
-	if err != nil || c.AttachmentStore != "disk" {
+	if err != nil || c.AttachmentStore != "disk" || !c.ChatEnabled {
 		t.Fatalf("default: %v %v", c, err)
 	}
+	t.Setenv("CHAT_ENABLED", "false")
+	c, err = Load()
+	if err != nil || c.ChatEnabled || c.AttachmentStore != "disk" {
+		t.Fatalf("chat off: %+v %v", c, err)
+	}
+	os.Unsetenv("CHAT_ENABLED")
 
 	t.Setenv("ATTACHMENT_STORE", "ftp")
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "disk or s3") {

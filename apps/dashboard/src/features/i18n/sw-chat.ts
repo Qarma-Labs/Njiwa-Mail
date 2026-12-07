@@ -17,6 +17,15 @@ export const swChat: Record<string, string> = {
   "Home screen links": "Viungo vya skrini ya mwanzo",
   "Its conversations are deleted permanently and the widget disappears from your pages.":
     "Mazungumzo yake yanafutwa kabisa na wijeti inatoweka kwenye kurasa zako.",
+  "Live chat guide": "Mwongozo wa gumzo la moja kwa moja",
+  "Name the chat and the website it appears on. You then get one line to paste.":
+    "Ipe gumzo jina na tovuti itakayoonekana. Kisha unapata mstari mmoja wa kubandika.",
+  "Name it and say which website shows it. You get the line to paste next.":
+    "Ipe jina na useme tovuti ipi inalionyesha. Mstari wa kubandika unakuja baadaye.",
+  Website: "Tovuti",
+  "For example https://example.com": "Kwa mfano https://example.com",
+  "Create chat": "Tengeneza gumzo",
+  "More settings": "Mipangilio zaidi",
   "Live chat": "Gumzo la moja kwa moja",
   "New chat": "Gumzo jipya",
   "No chats": "Hakuna gumzo",
