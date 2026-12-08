@@ -74,16 +74,11 @@ func TestSenderLimitsReplyToDisableAndTemplatePin(t *testing.T) {
 	}
 }
 
-// One default per purpose, and marketing needs a bulk domain.
+// One default per purpose. A marketing sender uses the verified sending domain.
 func TestSenderPurposeDefaults(t *testing.T) {
 	e := setup(t)
 	e.provision("sacas")
 	admin := e.user("admin@njiwa.co.tz", "admin")
-	if r := e.adm(admin, "POST", wsBase+"/senders", map[string]any{"email": "news@notify.example.com", "purpose": "marketing"}); r.Code != 409 || errCode(r) != "marketing_needs_bulk_domain" {
-		t.Fatalf("marketing without a bulk domain: %d %s", r.Code, r.Raw)
-	}
-	_, err := e.pool.Exec(context.Background(), `UPDATE domains SET bulk=true WHERE name='notify.example.com'`)
-	e.must(err)
 	e.admOK(admin, "POST", wsBase+"/senders", map[string]any{"email": "news@notify.example.com", "purpose": "marketing"})
 	e.admOK(admin, "POST", wsBase+"/senders", map[string]any{"email": secondSender})
 	defaults := func() string {

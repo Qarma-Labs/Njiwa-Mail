@@ -88,8 +88,8 @@ export const swExtra: Record<string, string> = {
   "View delivery": "Tazama utumaji",
   "Preview text": "Maandishi ya hakikisho",
   "Shown next to the subject in many inboxes.": "Huonyeshwa kando ya mada kwenye visanduku vingi.",
-  "Newsletters come from a sender on a verified bulk domain.":
-    "Majarida hutoka kwa mtumaji kwenye kikoa cha barua nyingi kilichothibitishwa.",
+  "Newsletters come from a sender on a verified sending domain.":
+    "Majarida hutoka kwa mtumaji kwenye kikoa cha kutuma kilichothibitishwa.",
   "Choose a list or segment": "Chagua orodha au sehemu",
   "Track opens and clicks": "Fuatilia kufunguliwa na kubofywa",
   "Remove block": "Ondoa kipande",
@@ -140,8 +140,8 @@ export const swExtra: Record<string, string> = {
     "Anwani yenyewe haiwezi kubadilishwa. Ongeza mtumaji mwingine kwa anwani mpya.",
   "Optional: where replies go, when a message names no reply-to itself.":
     "Hiari: majibu yanakokwenda, ujumbe usipotaja anwani ya majibu.",
-  "Marketing senders must use a bulk domain.":
-    "Watumaji wa masoko lazima watumie kikoa cha barua nyingi.",
+  "Marketing senders can use a verified sending domain. A separate bulk domain is optional.":
+    "Watumaji wa masoko wanaweza kutumia kikoa cha kutuma kilichothibitishwa. Kikoa tofauti cha barua nyingi si lazima.",
   Campaigns: "Kampeni",
   "This sender is in use. Choose a sender to take its place, or cancel.":
     "Mtumaji huyu anatumika. Chagua mtumaji wa kuchukua nafasi yake, au ghairi.",
@@ -617,7 +617,6 @@ export const swExtra: Record<string, string> = {
   Active: "Inatumika",
   Actor: "Mhusika",
   Add: "Ongeza",
-  "Add a bulk domain": "Ongeza kikoa cha barua nyingi",
   "Add a domain first": "Ongeza kikoa kwanza",
   "Add a second step with an authenticator app (Google Authenticator, Aegis, 1Password, …).":
     "Ongeza hatua ya pili kwa programu ya uthibitisho (Google Authenticator, Aegis, 1Password, …).",
@@ -678,13 +677,13 @@ export const swExtra: Record<string, string> = {
   "Bounce address": "Anwani ya bounce",
   "Bounces and complaints": "Bounce na malalamiko",
   Breadcrumb: "Njia ya urambazaji",
-  "Bulk mail goes from its own verified subdomain, carries an unsubscribe link, and is paced behind transactional mail.":
-    "Barua nyingi hutoka kwenye kikoa kidogo chake kilichothibitishwa, huwa na kiungo cha kujiondoa, na hupewa kasi nyuma ya barua za miamala.",
-  "Bulk mail must come from its own subdomain, such as news.yourdomain, so problems there do not hurt transactional mail. Add that domain with “Use only for bulk announcements”, verify it, then add a sender on it.":
-    "Barua nyingi lazima zitoke kwenye kikoa kidogo chake, kama news.yourdomain, ili matatizo huko yasiathiri barua za miamala. Ongeza kikoa hicho kwa “Use only for bulk announcements”, kithibitishe, kisha ongeza mtumaji juu yake.",
+  "Campaigns send from a sender on a verified sending domain. Each copy carries an unsubscribe link, and bulk mail is paced behind transactional mail.":
+    "Kampeni hutoka kwa mtumaji kwenye kikoa cha kutuma kilichothibitishwa. Kila nakala huwa na kiungo cha kujiondoa, na barua nyingi hupewa kasi nyuma ya barua za miamala.",
+  "Campaigns and newsletters send from a sender on a domain this project has already verified. Add that sender, then come back.":
+    "Kampeni na majarida hutoka kwa mtumaji kwenye kikoa ambacho mradi huu tayari umekithibitisha. Ongeza mtumaji huyo, kisha rudi.",
   "Bulk mail waits behind transactional mail.": "Barua nyingi husubiri nyuma ya barua za miamala.",
-  "Bulk send requires its own subdomain (for example news.example.com) so problems there never affect transactional mail.":
-    "Bulk send inahitaji kikoa kidogo chake (kwa mfano news.example.com) ili matatizo huko yasiathiri kamwe barua za miamala.",
+  "Optional. A separate subdomain, such as news.example.com, keeps announcement mail apart from transactional mail.":
+    "Si lazima. Kikoa kidogo tofauti, kama news.example.com, huweka barua za matangazo mbali na barua za miamala.",
   "Cancel this announcement?": "Kughairi tangazo hili?",
   "Cancel this message?": "Kughairi ujumbe huu?",
   "Cancel this scheduled message?": "Kughairi ujumbe huu ulioratibiwa?",
@@ -992,7 +991,7 @@ export const swExtra: Record<string, string> = {
     "Hakuna kikoa cha kupokea bado. Ongeza kikoa chenye madhumuni “Receiving” na ukithibitishe, au weka INBOUND_DOMAIN kwenye seva.",
   "No recent mail": "Hakuna barua za karibuni",
   "No runs yet.": "Hakuna matumizi bado.",
-  "No sender on a bulk domain": "Hakuna mtumaji kwenye kikoa cha barua nyingi",
+  "No verified sender": "Hakuna mtumaji aliyethibitishwa",
   "No sender on this domain yet.": "Hakuna mtumaji kwenye kikoa hiki bado.",
   "No suppressed addresses": "Hakuna anwani zilizozuiwa",
   "No template — write the message": "Hakuna kiolezo — andika ujumbe",

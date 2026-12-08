@@ -178,12 +178,17 @@ func (s *Service) CheckCampaignRecipients(ctx context.Context, sc *Scope, text s
 	return rep, nil
 }
 
-// BulkSenders lists senders on this project's verified bulk domains.
+// campaignSenderReady is true when the sender's domain is verified for sending.
+// A domain marked for bulk mail is optional and only sorts first.
+const campaignSenderReady = `EXISTS (SELECT 1 FROM domains d WHERE d.project_id=si.project_id AND d.name=split_part(si.email,'@',2)
+  AND d.purpose IN ('sending','both') AND d.verified_at IS NOT NULL AND d.spf_ok AND d.dkim_ok AND d.dmarc_ok)`
+
+// BulkSenders lists enabled senders on this project's verified sending domains.
 func (s *Service) BulkSenders(ctx context.Context, sc *Scope) ([]map[string]any, error) {
 	return s.maps(ctx, `SELECT si.id::text AS id, si.email, si.display_name, si.is_default FROM sender_identities si
-WHERE si.environment_id=$1 AND si.disabled_at IS NULL AND EXISTS (SELECT 1 FROM domains d WHERE d.project_id=si.project_id AND d.name=split_part(si.email,'@',2)
-  AND d.bulk AND d.purpose IN ('sending','both') AND d.verified_at IS NOT NULL AND d.spf_ok AND d.dkim_ok AND d.dmarc_ok)
-ORDER BY (si.is_default AND si.purpose='marketing') DESC, si.is_default DESC, si.email`, sc.EnvID)
+WHERE si.environment_id=$1 AND si.disabled_at IS NULL AND `+campaignSenderReady+`
+ORDER BY EXISTS (SELECT 1 FROM domains d WHERE d.project_id=si.project_id AND d.name=split_part(si.email,'@',2) AND d.bulk) DESC,
+  (si.is_default AND si.purpose='marketing') DESC, si.is_default DESC, si.email`, sc.EnvID)
 }
 
 func (s *Service) CreateCampaign(ctx context.Context, sc *Scope, user string, in CampaignInput) (string, *RecipientReport, error) {
@@ -195,21 +200,26 @@ func (s *Service) CreateCampaign(ctx context.Context, sc *Scope, user string, in
 		return "", nil, badRequest("give the announcement a name")
 	}
 	if strings.TrimSpace(in.SenderEmail) == "" {
-		// No sender named: the project's default marketing sender.
-		_ = s.Pool.QueryRow(ctx, `SELECT email FROM sender_identities WHERE environment_id=$1 AND purpose='marketing' AND is_default AND disabled_at IS NULL`, sc.EnvID).Scan(&in.SenderEmail)
+		// No sender named: the default marketing sender, then any default enabled sender on a verified domain.
+		err := s.Pool.QueryRow(ctx, `SELECT si.email FROM sender_identities si
+WHERE si.environment_id=$1 AND si.disabled_at IS NULL AND `+campaignSenderReady+`
+ORDER BY (si.purpose='marketing' AND si.is_default) DESC, (si.is_default AND si.purpose='transactional') DESC, si.is_default DESC, si.created_at
+LIMIT 1`, sc.EnvID).Scan(&in.SenderEmail)
+		if err != nil && !errors.Is(err, db.ErrNoRows) {
+			return "", nil, unavailable("campaign_sender", err)
+		}
 	}
 	sender, ok := NormalizeEmail(strings.ToLower(strings.TrimSpace(in.SenderEmail)))
 	if !ok {
 		return "", nil, badRequest("choose a sender")
 	}
-	var bulkOK bool
+	var ready bool
 	if err := s.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sender_identities si WHERE si.environment_id=$1 AND si.email=$2 AND si.disabled_at IS NULL
-  AND EXISTS (SELECT 1 FROM domains d WHERE d.project_id=si.project_id AND d.name=split_part(si.email,'@',2) AND d.bulk
-    AND d.verified_at IS NOT NULL AND d.spf_ok AND d.dkim_ok AND d.dmarc_ok))`, sc.EnvID, sender).Scan(&bulkOK); err != nil {
-		return "", nil, unavailable("bulk_sender", err)
+  AND `+campaignSenderReady+`)`, sc.EnvID, sender).Scan(&ready); err != nil {
+		return "", nil, unavailable("campaign_sender", err)
 	}
-	if !bulkOK {
-		return "", nil, &Error{Status: 409, Code: "bulk_domain_required", Message: "bulk mail must come from a sender on a verified bulk domain (for example news.yourdomain), so problems there do not affect transactional mail"}
+	if !ready {
+		return "", nil, &Error{Status: 409, Code: "sender_domain_not_verified", Message: "choose a sender on a verified sending domain"}
 	}
 	var tplID *string
 	if in.TemplateID != "" {

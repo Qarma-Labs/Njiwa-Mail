@@ -329,7 +329,7 @@ function Editor({ id, saved, row }: { id: string; saved: Issue; row?: Row }) {
               </Field>
               <Field
                 label={phrase("Sender")}
-                hint={phrase("Newsletters come from a sender on a verified bulk domain.")}
+                hint={phrase("Newsletters come from a sender on a verified sending domain.")}
               >
                 <select
                   className={selectClass}

@@ -40,23 +40,11 @@ type SenderInput struct {
 	Disabled    *bool   `json:"disabled"`
 }
 
-// checkPurpose validates a purpose for an address: marketing mail must come
-// from a domain marked for bulk mail, to protect transactional delivery.
-func (s *Service) checkPurpose(ctx context.Context, projectID, email, purpose string) error {
+// checkPurpose validates a purpose. Marketing mail may use the same verified
+// sending domain as other mail; a separate bulk domain is optional.
+func (s *Service) checkPurpose(purpose string) error {
 	if !senderPurposes[purpose] {
 		return badRequest("the purpose is transactional, marketing, support or system")
-	}
-	if purpose != "marketing" {
-		return nil
-	}
-	domain := email[strings.LastIndexByte(email, '@')+1:]
-	var bulk bool
-	if err := s.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM domains WHERE project_id=$1 AND name=$2 AND bulk)`, projectID, domain).Scan(&bulk); err != nil {
-		return unavailable("sender_purpose", err)
-	}
-	if !bulk {
-		return &Error{Status: 409, Code: "marketing_needs_bulk_domain",
-			Message: "a marketing sender must use a bulk domain; mark " + domain + " for bulk mail on the Domains page, or use another domain"}
 	}
 	return nil
 }
@@ -78,7 +66,7 @@ func (s *Service) WSAddSender(ctx context.Context, sc *Scope, email string, in S
 	if in.Purpose != nil && *in.Purpose != "" {
 		purpose = *in.Purpose
 	}
-	if err := s.checkPurpose(ctx, sc.ProjectID, e, purpose); err != nil {
+	if err := s.checkPurpose(purpose); err != nil {
 		return "", err
 	}
 	display := ""
@@ -145,7 +133,7 @@ func (s *Service) UpdateSender(ctx context.Context, sc *Scope, id string, in Sen
 	}
 	changed := in.Purpose != nil && *in.Purpose != purpose
 	if changed {
-		if err := s.checkPurpose(ctx, sc.ProjectID, email, *in.Purpose); err != nil {
+		if err := s.checkPurpose(*in.Purpose); err != nil {
 			return err
 		}
 	}
@@ -315,11 +303,6 @@ func (s *Service) WSDeleteSender(ctx context.Context, sc *Scope, id, replaceWith
 		}
 		if err != nil {
 			return unavailable("sender_delete", err)
-		}
-		if len(use.Campaigns) > 0 {
-			if err := s.checkPurpose(ctx, sc.ProjectID, to, "marketing"); err != nil {
-				return err
-			}
 		}
 		for _, step := range []struct {
 			query string

@@ -36,8 +36,6 @@ func TestNewsletterDraftTestSendAndResults(t *testing.T) {
 	ctx := context.Background()
 	e.svc.Opts.PublicURL = "https://mail.example.com"
 	e.provision("sacas")
-	_, err := e.pool.Exec(ctx, `UPDATE domains SET bulk=true WHERE name='notify.example.com'`)
-	e.must(err)
 	admin := e.user("admin@example.org", "admin")
 	list := str(e.admOK(admin, "POST", wsBase+"/lists", map[string]any{"name": "Readers"}).JSON, "id")
 	ids := map[string]string{}
@@ -45,7 +43,7 @@ func TestNewsletterDraftTestSendAndResults(t *testing.T) {
 		r := e.admOK(admin, "POST", wsBase+"/contacts", map[string]any{"email": email, "lists": []string{list}})
 		ids[email] = str(r.JSON, "id")
 	}
-	_, err = e.pool.Exec(ctx, `UPDATE contacts SET unsubscribed_at=now() WHERE id=$1`, ids["gone@example.org"])
+	_, err := e.pool.Exec(ctx, `UPDATE contacts SET unsubscribed_at=now() WHERE id=$1`, ids["gone@example.org"])
 	e.must(err)
 	e.must(e.svc.Suppress(ctx, "sacas", "sandbox", "blocked@example.org", "manual"))
 

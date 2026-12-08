@@ -380,14 +380,14 @@ without a firewall rule for exactly that port; AUTH is only offered over TLS.
 ## Campaigns and newsletters
 
 Audience, Campaigns, Scheduled and Newsletters are tabs of one area. A newsletter is written as blocks and saved as a draft;
-sending or scheduling it creates a campaign, so the same rules apply: a sender on a verified bulk domain, suppressed and
+sending or scheduling it creates a campaign, so the same rules apply: a sender on a verified sending domain, suppressed and
 unsubscribed contacts left out, and an unsubscribe link and one-click header on every copy. A test goes only to the signed-in
 person.
 
 ## Sender addresses
 
 Each sender has a purpose (transactional, marketing, support, system), an optional reply-to and one default per purpose.
-Marketing senders must be on a bulk domain. A disabled sender cannot send; its history stays. A template can pin a sender
+A marketing sender can use any verified sending domain; a separate bulk domain is optional. A disabled sender cannot send; its history stays. A template can pin a sender
 (sends may then leave `from` out), and an API key can be limited to chosen senders (`403 sender_not_allowed`). Deleting a
 sender that templates, keys, campaigns, forms, chats or report schedules use asks for a replacement.
 
