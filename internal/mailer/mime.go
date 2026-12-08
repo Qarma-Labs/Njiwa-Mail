@@ -173,10 +173,16 @@ func alternative(text, html string) ([]byte, string, error) {
 	if err := mw.SetBoundary("dm-" + hex.EncodeToString(rb[:])); err != nil {
 		return nil, "", err
 	}
-	for _, p := range []struct{ ct, body string }{
-		{"text/plain; charset=utf-8", text},
-		{"text/html; charset=utf-8", html},
-	} {
+	parts := []struct{ ct, body string }{}
+	// An empty HTML part is what inboxes display, so a text-only message would
+	// look blank. Include a part only when it has something to show.
+	if text != "" || html == "" {
+		parts = append(parts, struct{ ct, body string }{"text/plain; charset=utf-8", text})
+	}
+	if html != "" {
+		parts = append(parts, struct{ ct, body string }{"text/html; charset=utf-8", html})
+	}
+	for _, p := range parts {
 		ph := textproto.MIMEHeader{}
 		ph.Set("Content-Type", p.ct)
 		ph.Set("Content-Transfer-Encoding", "quoted-printable")

@@ -2,6 +2,7 @@ package test
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -17,6 +18,17 @@ func openReport(t *testing.T, e *env, addr string) string {
 	pt, err := e.box.Open(enc, []byte(id))
 	e.must(err)
 	return string(pt)
+}
+
+func reportHTML(t *testing.T, payload string) string {
+	t.Helper()
+	var pl struct {
+		HTML string `json:"html"`
+	}
+	if err := json.Unmarshal([]byte(payload), &pl); err != nil {
+		t.Fatal(err)
+	}
+	return pl.HTML
 }
 
 // Report schedules: operators only, validated, mailed once per period from the
@@ -91,7 +103,9 @@ func TestReportSchedules(t *testing.T) {
 			t.Fatalf("%s: %d queued", addr, c)
 		}
 	}
-	if pt := openReport(t, e, "ops@example.org"); !strings.Contains(pt, "does not mean the message reached an inbox") || !strings.Contains(pt, "daily report for") {
+	pt := openReport(t, e, "ops@example.org")
+	htmlBody := reportHTML(t, pt)
+	if !strings.Contains(pt, "does not mean the message reached an inbox") || !strings.Contains(pt, "daily report for") || !strings.Contains(htmlBody, "<h1") || !strings.Contains(htmlBody, "Accepted by the mail server") || !strings.Contains(htmlBody, ">Messages<") {
 		t.Fatalf("payload: %s", pt)
 	}
 	if got := e.admOK(op, "GET", "/admin/v1/report-schedules/"+id, nil).JSON; got["last_sent_period"] == nil || str(got, "last_error") != "" {
@@ -131,7 +145,9 @@ func TestReportSchedules(t *testing.T) {
 	if n, err := e.svc.RunReportSchedules(ctx); err != nil || n != 1 {
 		t.Fatalf("weekly: %d %v", n, err)
 	}
-	if pt := openReport(t, e, "lead@example.org"); !strings.Contains(pt, "weekly report for "+monday.Format("2006-01-02")) || !strings.Contains(pt, "project sacas") {
+	pt = openReport(t, e, "lead@example.org")
+	htmlBody = reportHTML(t, pt)
+	if !strings.Contains(pt, "weekly report for "+monday.Format("2006-01-02")) || !strings.Contains(pt, "project sacas") || !strings.Contains(htmlBody, "project sacas") || !strings.Contains(htmlBody, ">Messages<") {
 		t.Fatalf("weekly payload: %s", pt)
 	}
 	// Changing the report starts the schedule afresh.

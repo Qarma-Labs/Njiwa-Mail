@@ -73,8 +73,7 @@ import {
 
 export function Projects() {
   const phrase = usePhrase();
-  const { project, to } = useWorkspace();
-  const client = useQueryClient();
+  const { project } = useWorkspace();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ProjectRow | null>(null);
   const offset = useOffset();
@@ -95,119 +94,37 @@ export function Projects() {
           </Button>
         }
       />
-      <DataState q={q}>
+      <DataState
+        q={q}
+        isEmpty={(d) => d.items.length === 0}
+        empty={
+          <Section>
+            <Empty
+              title={phrase("No projects yet")}
+              description={phrase(
+                "Each project has its own domains, senders, keys and mail, in a Sandbox and a Live environment.",
+              )}
+              action={
+                <Button onClick={() => setCreating(true)}>
+                  <Plus size={16} /> {phrase("New project")}
+                </Button>
+              }
+            />
+          </Section>
+        }
+      >
         {(d) => (
           <>
-            <Table
-              rows={d.items as unknown as Row[]}
-              rowKey={(r) => s(r.id)}
-              columns={[
-                {
-                  key: "name",
-                  label: phrase("Project"),
-                  render: (r) => (
-                    <span className="flex items-center gap-2">
-                      <Link
-                        className="font-medium hover:underline"
-                        to={`/p/${encodeURIComponent(s(r.name))}/dashboard`}
-                      >
-                        {s(r.name)}
-                      </Link>
-                      {r.name === project && (
-                        <StateBadge state="active" label={phrase("current")} />
-                      )}
-                    </span>
-                  ),
-                },
-                {
-                  key: "enabled",
-                  label: phrase("State"),
-                  render: (r) => (
-                    <StateBadge
-                      state={r.enabled ? "active" : "cancelled"}
-                      label={r.enabled ? phrase("enabled") : phrase("disabled")}
-                    />
-                  ),
-                },
-                {
-                  key: "keys",
-                  label: phrase("API keys"),
-                  render: (r) => <KeyCounts keys={(r as unknown as ProjectRow).keys} />,
-                },
-                { key: "senders", label: phrase("Senders"), render: (r) => s(r.senders) },
-                { key: "domains", label: phrase("Domains"), render: (r) => s(r.domains) },
-                { key: "members", label: phrase("Members"), render: (r) => s(r.members) },
-                {
-                  key: "messages_30d",
-                  label: phrase("Messages, 30 days"),
-                  render: (r) => s(r.messages_30d),
-                },
-                {
-                  key: "limits",
-                  label: phrase("Send limits"),
-                  render: (r) =>
-                    `${s(r.send_per_minute)}/min · ${s(r.send_per_day)}/${phrase("day")}`,
-                },
-                {
-                  key: "created_at",
-                  label: phrase("Created"),
-                  render: (r) => <Time value={r.created_at} />,
-                },
-                {
-                  key: "x",
-                  label: <span className="sr-only">{phrase("Actions")}</span>,
-                  render: (r) => (
-                    <span className="flex flex-wrap gap-1">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setEditing(r as unknown as ProjectRow)}
-                      >
-                        {phrase("Limits")}
-                      </Button>
-                      <Button size="sm" variant="outline" asChild>
-                        <Link to={to(`projects/${encodeURIComponent(s(r.name))}`)}>
-                          {phrase("Environments")}
-                        </Link>
-                      </Button>
-                      <ConfirmButton
-                        destructive={!!r.enabled}
-                        title={
-                          r.enabled
-                            ? `${phrase("Disable")} ${s(r.name)}?`
-                            : `${phrase("Enable")} ${s(r.name)}?`
-                        }
-                        description={
-                          r.enabled
-                            ? phrase(
-                                "Applications of this project can no longer send. Queued mail stays queued.",
-                              )
-                            : phrase("The project can send again.")
-                        }
-                        confirm={r.enabled ? "Disable" : "Enable"}
-                        onConfirm={async () => {
-                          await run(
-                            () =>
-                              admin.send(`/projects/${encodeURIComponent(s(r.name))}`, "PATCH", {
-                                enabled: !r.enabled,
-                                send_per_minute: Number(r.send_per_minute),
-                                send_per_day: Number(r.send_per_day),
-                                recipient_per_minute: Number(r.recipient_per_minute),
-                                recipient_per_hour: Number(r.recipient_per_hour),
-                              }),
-                            r.enabled ? phrase("Project disabled.") : phrase("Project enabled."),
-                          );
-                          client.invalidateQueries({ queryKey: ["projects"] });
-                        }}
-                      >
-                        {r.enabled ? phrase("Disable") : phrase("Enable")}
-                      </ConfirmButton>
-                      {r.role === "owner" && <ProjectActions name={s(r.name)} />}
-                    </span>
-                  ),
-                },
-              ]}
-            />
+            <div className="grid gap-4">
+              {d.items.map((item) => (
+                <ProjectCard
+                  key={item.id}
+                  project={item}
+                  current={item.name === project}
+                  onLimits={() => setEditing(item)}
+                />
+              ))}
+            </div>
             <Pager page={d} />
           </>
         )}
@@ -216,6 +133,115 @@ export function Projects() {
       <NewProjectDialog open={creating} onOpenChange={setCreating} />
       {editing && <LimitsDialog project={editing} onClose={() => setEditing(null)} />}
     </>
+  );
+}
+
+function ProjectCard({
+  project,
+  current,
+  onLimits,
+}: {
+  project: ProjectRow;
+  current: boolean;
+  onLimits: () => void;
+}) {
+  const phrase = usePhrase();
+  const { to } = useWorkspace();
+  const client = useQueryClient();
+  const name = s(project.name);
+  const href = `/p/${encodeURIComponent(name)}/dashboard`;
+  const counts = project as ProjectRow & {
+    senders?: number;
+    domains?: number;
+    members?: number;
+    messages_30d?: number;
+  };
+  const stats: [string, string][] = [
+    [phrase("Senders"), s(counts.senders)],
+    [phrase("Domains"), s(counts.domains)],
+    [phrase("Members"), s(counts.members)],
+    [phrase("Messages, 30 days"), s(counts.messages_30d)],
+  ];
+  return (
+    <article className={cn("od-card", current && "ring-1 ring-primary/40")}>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link className="od-card-title truncate hover:underline" to={href}>
+              {name}
+            </Link>
+            {current && <StateBadge state="active" label={phrase("current")} />}
+            <StateBadge
+              state={project.enabled ? "active" : "cancelled"}
+              label={project.enabled ? phrase("enabled") : phrase("disabled")}
+            />
+          </div>
+          <p className="od-caption mt-1">
+            {phrase("Created")} <Time value={project.created_at} />
+          </p>
+        </div>
+        <Button size="sm" asChild>
+          <Link to={href}>{phrase("Open")}</Link>
+        </Button>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {stats.map(([label, value]) => (
+          <div key={label} className="rounded-lg border bg-muted/40 px-3 py-2">
+            <dt className="od-kpi-label">{label}</dt>
+            <dd className="mt-1 text-lg font-semibold tabular-nums">{value || "0"}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div className="rounded-lg border px-3 py-2">
+          <p className="od-kpi-label">{phrase("Send limits")}</p>
+          <p className="mt-1 text-sm tabular-nums">
+            {s(project.send_per_minute)}/{phrase("min")} · {s(project.send_per_day)}/{phrase("day")}
+          </p>
+        </div>
+        <div className="rounded-lg border px-3 py-2">
+          <p className="od-kpi-label">{phrase("API keys")}</p>
+          <div className="mt-1">
+            <KeyCounts keys={project.keys} />
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+        <Button size="sm" variant="outline" asChild>
+          <Link to={to(`projects/${encodeURIComponent(name)}`)}>{phrase("Environments")}</Link>
+        </Button>
+        <Button size="sm" variant="outline" onClick={onLimits}>
+          {phrase("Limits")}
+        </Button>
+        <ConfirmButton
+          destructive={project.enabled}
+          title={project.enabled ? `${phrase("Disable")} ${name}?` : `${phrase("Enable")} ${name}?`}
+          description={
+            project.enabled
+              ? phrase("Applications of this project can no longer send. Queued mail stays queued.")
+              : phrase("The project can send again.")
+          }
+          confirm={project.enabled ? "Disable" : "Enable"}
+          onConfirm={async () => {
+            await run(
+              () =>
+                admin.send(`/projects/${encodeURIComponent(name)}`, "PATCH", {
+                  enabled: !project.enabled,
+                  send_per_minute: Number(project.send_per_minute),
+                  send_per_day: Number(project.send_per_day),
+                  recipient_per_minute: Number(project.recipient_per_minute),
+                  recipient_per_hour: Number(project.recipient_per_hour),
+                }),
+              project.enabled ? phrase("Project disabled.") : phrase("Project enabled."),
+            );
+            client.invalidateQueries({ queryKey: ["projects"] });
+          }}
+        >
+          {project.enabled ? phrase("Disable") : phrase("Enable")}
+        </ConfirmButton>
+        {project.role === "owner" && <ProjectActions name={name} />}
+      </div>
+    </article>
   );
 }
 
@@ -317,175 +343,204 @@ export function Users() {
           "People who can sign in. Installation operators also manage delivery infrastructure, domain ownership, users and settings.",
         )}
       />
-      <form
-        className="mb-4 grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-[1fr_1fr_auto]"
-        onSubmit={async (e) => {
-          e.preventDefault();
-          if (!emailOk(email)) return setError(phrase("Enter an email address."));
-          if (password.length < 12)
-            return setError(phrase("The temporary password needs at least 12 characters."));
-          setError("");
-          if (
-            await run(
-              () =>
-                admin.send("/users", "POST", {
-                  email,
-                  password,
-                  installation_operator: operator,
-                }),
-              phrase("User added."),
-            )
-          ) {
-            setEmail("");
-            setPassword("");
-            refresh();
-          }
-        }}
-      >
-        <Field label={phrase("Email")} error={error}>
-          <input
-            className={inputClass}
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </Field>
-        <Field
-          label={phrase("Temporary password")}
-          hint={phrase("12+ characters; share it privately.")}
+      <Section title={phrase("Add user")} className="mb-4">
+        <form
+          className="grid gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!emailOk(email)) return setError(phrase("Enter an email address."));
+            if (password.length < 12)
+              return setError(phrase("The temporary password needs at least 12 characters."));
+            setError("");
+            if (
+              await run(
+                () =>
+                  admin.send("/users", "POST", {
+                    email,
+                    password,
+                    installation_operator: operator,
+                  }),
+                phrase("User added."),
+              )
+            ) {
+              setEmail("");
+              setPassword("");
+              refresh();
+            }
+          }}
         >
-          <input
-            className={inputClass}
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </Field>
-        <label className="flex items-center gap-2 text-sm sm:col-span-2">
-          <input
-            type="checkbox"
-            checked={operator}
-            onChange={(e) => setOperator(e.target.checked)}
-          />
-          {phrase("Installation operator (can change delivery infrastructure, users and settings)")}
-        </label>
-        <Button type="submit" className="self-end">
-          {phrase("Add user")}
-        </Button>
-      </form>
-      <DataState q={q}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={phrase("Email")} error={error}>
+              <input
+                className={inputClass}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+            </Field>
+            <Field
+              label={phrase("Temporary password")}
+              hint={phrase("12+ characters; share it privately.")}
+            >
+              <input
+                className={inputClass}
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+          </div>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              className="mt-1"
+              type="checkbox"
+              checked={operator}
+              onChange={(e) => setOperator(e.target.checked)}
+            />
+            {phrase(
+              "Installation operator (can change delivery infrastructure, users and settings)",
+            )}
+          </label>
+          <div>
+            <Button type="submit">{phrase("Add user")}</Button>
+          </div>
+        </form>
+      </Section>
+      <DataState
+        q={q}
+        isEmpty={(d) => d.items.length === 0}
+        empty={
+          <Section>
+            <Empty
+              title={phrase("No users yet")}
+              description={phrase(
+                "People who can sign in. Installation operators also manage delivery infrastructure, domain ownership, users and settings.",
+              )}
+            />
+          </Section>
+        }
+      >
         {(d) => (
-          <Table
-            rows={d.items}
-            rowKey={(r) => s(r.id)}
-            columns={[
-              { key: "email", label: phrase("Email") },
-              {
-                key: "installation_operator",
-                label: phrase("Operator"),
-                render: (r) => (r.installation_operator ? phrase("yes") : phrase("no")),
-              },
-              {
-                key: "mfa_enabled",
-                label: phrase("Two-step"),
-                render: (r) => (r.mfa_enabled ? phrase("on") : phrase("off")),
-              },
-              {
-                key: "disabled",
-                label: phrase("State"),
-                render: (r) => (
-                  <StateBadge
-                    state={r.disabled ? "cancelled" : "active"}
-                    label={r.disabled ? phrase("disabled") : phrase("active")}
-                  />
-                ),
-              },
-              {
-                key: "last_login_at",
-                label: phrase("Last sign-in"),
-                render: (r) => <Time value={r.last_login_at} relative />,
-              },
-              {
-                key: "x",
-                label: <span className="sr-only">{phrase("Actions")}</span>,
-                render: (r) =>
-                  r.email === user?.email ? (
-                    <span className="text-xs text-muted-foreground">{phrase("you")}</span>
-                  ) : (
-                    <span className="flex gap-1">
-                      <ConfirmButton
-                        destructive={!r.disabled}
-                        title={`${r.disabled ? phrase("Enable") : phrase("Disable")} ${s(r.email)}?`}
-                        description={
-                          r.disabled
-                            ? phrase("They can sign in again.")
-                            : phrase("They are signed out and cannot sign in.")
-                        }
-                        confirm={r.disabled ? "Enable" : "Disable"}
-                        onConfirm={async () => {
-                          await run(
-                            () =>
-                              admin.send(`/users/${s(r.id)}`, "PATCH", { disabled: !r.disabled }),
-                            phrase("Saved."),
-                          );
-                          refresh();
-                        }}
-                      >
-                        {r.disabled ? phrase("Enable") : phrase("Disable")}
-                      </ConfirmButton>
-                      <ConfirmButton
-                        title={`${r.installation_operator ? phrase("Remove operator access from") : phrase("Make an installation operator:")} ${s(r.email)}?`}
-                        description={phrase(
-                          "They are signed out and sign in again with the new access.",
-                        )}
-                        confirm="Confirm"
-                        onConfirm={async () => {
-                          await run(
-                            () =>
-                              admin.send(`/users/${s(r.id)}`, "PATCH", {
-                                installation_operator: !r.installation_operator,
-                              }),
-                            phrase("Saved."),
-                          );
-                          refresh();
-                        }}
-                      >
-                        {r.installation_operator
-                          ? phrase("Remove operator")
-                          : phrase("Make operator")}
-                      </ConfirmButton>
-                      <Button size="sm" variant="outline" onClick={() => setPasswordFor(r)}>
-                        {phrase("Change password")}
-                      </Button>
-                      {!!r.mfa_enabled && (
-                        <ConfirmButton
-                          destructive
-                          title={`${phrase("Reset two-step sign-in for")} ${s(r.email)}?`}
-                          description={phrase(
-                            "Use this when the device and recovery codes are lost. They are signed out and must set it up again.",
-                          )}
-                          confirm="Reset"
-                          onConfirm={async () => {
-                            await run(
-                              () => admin.send(`/users/${s(r.id)}`, "PATCH", { reset_mfa: true }),
-                              phrase("Saved."),
-                            );
-                            refresh();
-                          }}
-                        >
-                          {phrase("Reset two-step")}
-                        </ConfirmButton>
-                      )}
-                    </span>
-                  ),
-              },
-            ]}
-          />
+          <div className="grid gap-4">
+            {d.items.map((item) => (
+              <UserCard
+                key={s(item.id)}
+                person={item}
+                self={item.email === user?.email}
+                onPassword={() => setPasswordFor(item)}
+                onChange={refresh}
+              />
+            ))}
+          </div>
         )}
       </DataState>
       <PasswordDialog user={passwordFor} onClose={() => setPasswordFor(null)} onSaved={refresh} />
     </>
+  );
+}
+
+function UserCard({
+  person,
+  self,
+  onPassword,
+  onChange,
+}: {
+  person: Row;
+  self: boolean;
+  onPassword: () => void;
+  onChange: () => void;
+}) {
+  const phrase = usePhrase();
+  const email = s(person.email);
+  const facts: [string, string][] = [
+    [phrase("Operator"), person.installation_operator ? phrase("yes") : phrase("no")],
+    [phrase("Two-step"), person.mfa_enabled ? phrase("on") : phrase("off")],
+  ];
+  return (
+    <article className={cn("od-card", self && "ring-1 ring-primary/40")}>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="od-card-title break-all">{email}</h2>
+        {self && <StateBadge state="active" label={phrase("you")} />}
+        <StateBadge
+          state={person.disabled ? "cancelled" : "active"}
+          label={person.disabled ? phrase("disabled") : phrase("active")}
+        />
+      </div>
+      <p className="od-caption">
+        {phrase("Last sign-in")} <Time value={person.last_login_at} relative />
+      </p>
+      <dl className="grid grid-cols-2 gap-2">
+        {facts.map(([label, value]) => (
+          <div key={label} className="rounded-lg border bg-muted/40 px-3 py-2">
+            <dt className="od-kpi-label">{label}</dt>
+            <dd className="mt-1 text-sm font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {!self && (
+        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+          <ConfirmButton
+            destructive={!person.disabled}
+            title={`${person.disabled ? phrase("Enable") : phrase("Disable")} ${email}?`}
+            description={
+              person.disabled
+                ? phrase("They can sign in again.")
+                : phrase("They are signed out and cannot sign in.")
+            }
+            confirm={person.disabled ? "Enable" : "Disable"}
+            onConfirm={async () => {
+              await run(
+                () => admin.send(`/users/${s(person.id)}`, "PATCH", { disabled: !person.disabled }),
+                phrase("Saved."),
+              );
+              onChange();
+            }}
+          >
+            {person.disabled ? phrase("Enable") : phrase("Disable")}
+          </ConfirmButton>
+          <ConfirmButton
+            title={`${person.installation_operator ? phrase("Remove operator access from") : phrase("Make an installation operator:")} ${email}?`}
+            description={phrase("They are signed out and sign in again with the new access.")}
+            confirm="Confirm"
+            onConfirm={async () => {
+              await run(
+                () =>
+                  admin.send(`/users/${s(person.id)}`, "PATCH", {
+                    installation_operator: !person.installation_operator,
+                  }),
+                phrase("Saved."),
+              );
+              onChange();
+            }}
+          >
+            {person.installation_operator ? phrase("Remove operator") : phrase("Make operator")}
+          </ConfirmButton>
+          <Button size="sm" variant="outline" onClick={onPassword}>
+            {phrase("Change password")}
+          </Button>
+          {!!person.mfa_enabled && (
+            <ConfirmButton
+              destructive
+              title={`${phrase("Reset two-step sign-in for")} ${email}?`}
+              description={phrase(
+                "Use this when the device and recovery codes are lost. They are signed out and must set it up again.",
+              )}
+              confirm="Reset"
+              onConfirm={async () => {
+                await run(
+                  () => admin.send(`/users/${s(person.id)}`, "PATCH", { reset_mfa: true }),
+                  phrase("Saved."),
+                );
+                onChange();
+              }}
+            >
+              {phrase("Reset two-step")}
+            </ConfirmButton>
+          )}
+        </div>
+      )}
+    </article>
   );
 }
 
@@ -2217,7 +2272,20 @@ export function Announcements() {
               rows={d.items}
               rowKey={(r) => s(r.id)}
               columns={[
-                { key: "title", label: phrase("Title") },
+                {
+                  key: "title",
+                  label: phrase("Title"),
+                  render: (r) => (
+                    <div className="max-w-md">
+                      <p className="font-medium">{s(r.title)}</p>
+                      {s(r.body) ? (
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                          {s(r.body)}
+                        </p>
+                      ) : null}
+                    </div>
+                  ),
+                },
                 {
                   key: "created_at",
                   label: phrase("Sent"),

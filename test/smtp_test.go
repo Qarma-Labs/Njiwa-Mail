@@ -139,6 +139,13 @@ func TestMIMEBuildSafe(t *testing.T) {
 	if strings.Contains(strings.ReplaceAll(s, "\r\n", ""), "\n") {
 		t.Error("bare LF in message")
 	}
+	textOnly, err := mailer.Build(mailer.Message{FromEmail: liveFrom, To: testRcpt, Subject: "s", Text: "Messages: 4", MessageID: "id2@notify.example.com", Date: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(textOnly), "text/html") || !strings.Contains(string(textOnly), "Messages: 4") {
+		t.Fatal("text-only mail included an empty html part")
+	}
 }
 
 func TestTemplateRenderEscapes(t *testing.T) {

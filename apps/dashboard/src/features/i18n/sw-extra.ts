@@ -987,6 +987,8 @@ export const swExtra: Record<string, string> = {
     "Hakuna matukio zaidi yanayotumwa kwake. Uwasilishaji unaosubiri unaondolewa.",
   "No open alerts": "Hakuna tahadhari zilizo wazi",
   "No other project has added it": "Hakuna mradi mwingine uliokiongeza",
+  "No projects yet": "Hakuna miradi bado",
+  "No users yet": "Hakuna watumiaji bado",
   "No receiving domain yet. Add a domain with purpose “Receiving” and verify it, or set INBOUND_DOMAIN on the server.":
     "Hakuna kikoa cha kupokea bado. Ongeza kikoa chenye madhumuni “Receiving” na ukithibitishe, au weka INBOUND_DOMAIN kwenye seva.",
   "No recent mail": "Hakuna barua za karibuni",

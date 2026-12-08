@@ -56,7 +56,7 @@ export function Bulk() {
   return (
     <>
       <PageHeader
-        title={phrase("Bulk send")}
+        title={phrase("Campaigns")}
         description={phrase(
           "Service announcements to people who already use your product. Not for marketing to bought or scraped lists.",
         )}
@@ -86,11 +86,6 @@ export function Bulk() {
               description={phrase(
                 "Campaigns send from a sender on a verified sending domain. Each copy carries an unsubscribe link, and bulk mail is paced behind transactional mail.",
               )}
-              action={
-                <Button asChild>
-                  <Link to={to("bulk/new")}>{phrase("New announcement")}</Link>
-                </Button>
-              }
             />
           </div>
         }
@@ -231,7 +226,7 @@ export function NewCampaign() {
   return (
     <>
       <PageHeader
-        back={{ to: to("bulk"), label: phrase("Bulk send") }}
+        back={{ to: to("bulk"), label: phrase("Campaigns") }}
         title={phrase("New announcement")}
       />
       <div className="mb-4">
@@ -586,7 +581,7 @@ export function CampaignDetail() {
         return (
           <>
             <PageHeader
-              back={{ to: to("bulk"), label: phrase("Bulk send") }}
+              back={{ to: to("bulk"), label: phrase("Campaigns") }}
               title={s(c.name)}
               description={
                 <>

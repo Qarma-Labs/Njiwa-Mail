@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"log/slog"
 	"sort"
 	"strings"
@@ -349,8 +350,8 @@ func (s *Service) reportData(ctx context.Context, q *db.Tx, start time.Time, n i
 	return t, nil
 }
 
-// reportEmailText is the subject and plain-text body of one report.
-func (s *Service) reportEmailText(rt ReportType, period time.Time, scope string, d reportTotals) (string, string) {
+// reportEmailText is the subject, plain-text body and HTML body of one report.
+func (s *Service) reportEmailText(rt ReportType, period time.Time, scope string, d reportTotals) (string, string, string) {
 	label := period.Format("2006-01-02")
 	heading := fmt.Sprintf("Njiwa-Mail daily report for %s (UTC)", label)
 	if rt.Cadence == "weekly" {
@@ -393,7 +394,78 @@ func (s *Service) reportEmailText(rt ReportType, period time.Time, scope string,
 	if scope != "" {
 		subject += " (" + scope + ")"
 	}
-	return subject, b.String()
+	return subject, b.String(), reportEmailHTML(heading, scope, rt.Cadence, d, strings.TrimRight(s.Opts.PublicURL, "/"))
+}
+
+// reportEmailHTML is the message inboxes display. The numbers are the same as
+// the plain-text body.
+func reportEmailHTML(heading, scope, cadence string, d reportTotals, publicURL string) string {
+	t := d.totals
+	stats := []struct {
+		label string
+		value int64
+	}{
+		{"Messages", t["messages"]},
+		{"Accepted by the mail server", t["submitted"]},
+		{"Failed or expired", t["failed"]},
+		{"Unknown outcome", t["unknown"]},
+		{"Hard bounces", t["hard_bounces"]},
+		{"Complaints", t["complaints"]},
+		{"Inbound received", t["inbound"]},
+	}
+	if scope == "" {
+		stats = append(stats, struct {
+			label string
+			value int64
+		}{"Open alerts", d.open})
+	}
+	var tiles strings.Builder
+	for i, st := range stats {
+		if i%2 == 0 {
+			if i > 0 {
+				tiles.WriteString(`</tr>`)
+			}
+			tiles.WriteString(`<tr>`)
+		}
+		fmt.Fprintf(&tiles, `<td style="width:50%%;padding:8px;vertical-align:top"><div style="border:1px solid #e4e4e7;border-radius:8px;padding:12px 14px"><div style="font-size:12px;line-height:1.4;color:#71717a">%s</div><div style="margin-top:4px;font-size:22px;font-weight:700;color:#18181b">%d</div></div></td>`,
+			html.EscapeString(st.label), st.value)
+	}
+	tiles.WriteString(`</tr>`)
+	var rows strings.Builder
+	if len(d.projects) > 0 {
+		projects := append([]map[string]any(nil), d.projects...)
+		sort.SliceStable(projects, func(i, j int) bool {
+			return toF(projects[i]["messages"]) > toF(projects[j]["messages"])
+		})
+		rows.WriteString(`<tr><td style="padding:8px 28px 0"><h2 style="margin:0;font-size:14px;color:#18181b">By project and environment</h2></td></tr>`)
+		rows.WriteString(`<tr><td style="padding:8px 28px 8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px"><tr style="color:#71717a;text-align:left"><th style="padding:8px 6px;border-bottom:1px solid #e4e4e7">Project</th><th style="padding:8px 6px;border-bottom:1px solid #e4e4e7">Environment</th><th style="padding:8px 6px;border-bottom:1px solid #e4e4e7">Messages</th><th style="padding:8px 6px;border-bottom:1px solid #e4e4e7">Failed</th><th style="padding:8px 6px;border-bottom:1px solid #e4e4e7">Hard bounces</th><th style="padding:8px 6px;border-bottom:1px solid #e4e4e7">Complaints</th><th style="padding:8px 6px;border-bottom:1px solid #e4e4e7">Inbound</th></tr>`)
+		for i, p := range projects {
+			if i == 20 {
+				fmt.Fprintf(&rows, `<tr><td colspan="7" style="padding:8px 6px;color:#71717a">… and %d more</td></tr>`, len(projects)-20)
+				break
+			}
+			fmt.Fprintf(&rows, `<tr><td style="padding:8px 6px;border-bottom:1px solid #f4f4f5">%s</td><td style="padding:8px 6px;border-bottom:1px solid #f4f4f5">%s</td><td style="padding:8px 6px;border-bottom:1px solid #f4f4f5">%d</td><td style="padding:8px 6px;border-bottom:1px solid #f4f4f5">%d</td><td style="padding:8px 6px;border-bottom:1px solid #f4f4f5">%d</td><td style="padding:8px 6px;border-bottom:1px solid #f4f4f5">%d</td><td style="padding:8px 6px;border-bottom:1px solid #f4f4f5">%d</td></tr>`,
+				html.EscapeString(fmt.Sprint(p["project"])), html.EscapeString(fmt.Sprint(p["mode"])),
+				int64(toF(p["messages"])), int64(toF(p["failed"])), int64(toF(p["hard_bounces"])), int64(toF(p["complaints"])), int64(toF(p["inbound"])))
+		}
+		rows.WriteString(`</table></td></tr>`)
+	}
+	note := ""
+	if cadence == "weekly" && d.days < 7 {
+		note = fmt.Sprintf(`<p style="margin:0 0 16px;color:#92400e">Only %d of the 7 days were recorded. The numbers cover those days.</p>`, d.days)
+	}
+	link := ""
+	if publicURL != "" {
+		link = fmt.Sprintf(`<p style="margin:16px 0 0"><a href="%s" style="color:#1d4ed8">Open the dashboard</a></p>`, html.EscapeString(publicURL))
+	}
+	return `<div style="margin:0;padding:24px;background:#f4f5f7;font-family:Georgia,'Times New Roman',serif">` +
+		`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;border-collapse:separate">` +
+		`<tr><td style="padding:24px 28px;border-bottom:1px solid #e4e4e7"><p style="margin:0;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#71717a">Njiwa-Mail</p>` +
+		`<h1 style="margin:8px 0 0;font-size:22px;line-height:1.3;color:#18181b">` + html.EscapeString(heading) + `</h1></td></tr>` +
+		`<tr><td style="padding:20px 20px 8px">` + note + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">` + tiles.String() + `</table></td></tr>` +
+		rows.String() +
+		`<tr><td style="padding:8px 28px 24px;font-size:13px;line-height:1.5;color:#52525b">"Submitted" means the mail server accepted the message for delivery. It does not mean the message reached an inbox.` + link + `</td></tr>` +
+		`</table></div>`
 }
 
 // ---------------------------------------------------------------- sending
@@ -454,10 +526,10 @@ func (s *Service) mailReport(ctx context.Context, tx *db.Tx, d dueSchedule, peri
 	if err != nil {
 		return 0, err
 	}
-	subject, text := s.reportEmailText(rt, period, d.project, data)
+	subject, text, htmlBody := s.reportEmailText(rt, period, d.project, data)
 	for _, addr := range d.recipients {
 		id := secure.NewUUID()
-		body, _ := json.Marshal(Payload{From: from, FromName: fromName, To: addr, Template: "raw", Raw: true, Subject: clean(subject, 300), Text: text})
+		body, _ := json.Marshal(Payload{From: from, FromName: fromName, To: addr, Template: "raw", Raw: true, Subject: clean(subject, 300), Text: text, HTML: htmlBody})
 		sealed, err := s.Box.Seal(body, []byte(id))
 		if err != nil {
 			return 0, err
