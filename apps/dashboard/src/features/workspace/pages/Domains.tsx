@@ -164,7 +164,7 @@ function AddDomainDialog({
               {phrase("Use only for bulk announcements")}
               <span className="block text-xs text-muted-foreground">
                 {phrase(
-                  "Bulk send requires its own subdomain (for example news.example.com) so problems there never affect transactional mail.",
+                  "Optional. A separate subdomain, such as news.example.com, keeps announcement mail apart from transactional mail.",
                 )}
               </span>
             </span>

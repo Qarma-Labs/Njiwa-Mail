@@ -84,7 +84,7 @@ export function Bulk() {
             <Empty
               title={phrase("No announcements yet")}
               description={phrase(
-                "Bulk mail goes from its own verified subdomain, carries an unsubscribe link, and is paced behind transactional mail.",
+                "Campaigns send from a sender on a verified sending domain. Each copy carries an unsubscribe link, and bulk mail is paced behind transactional mail.",
               )}
               action={
                 <Button asChild>
@@ -249,13 +249,13 @@ export function NewCampaign() {
       {noSenders ? (
         <Section>
           <Empty
-            title={phrase("No sender on a bulk domain")}
+            title={phrase("No verified sender")}
             description={phrase(
-              "Bulk mail must come from its own subdomain, such as news.yourdomain, so problems there do not hurt transactional mail. Add that domain with “Use only for bulk announcements”, verify it, then add a sender on it.",
+              "Campaigns and newsletters send from a sender on a domain this project has already verified. Add that sender, then come back.",
             )}
             action={
               <Button asChild>
-                <Link to={to("domains")}>{phrase("Add a bulk domain")}</Link>
+                <Link to={workspaceTo("senders")}>{phrase("Add a sender")}</Link>
               </Button>
             }
           />

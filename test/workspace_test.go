@@ -385,8 +385,16 @@ func TestBulkCampaignUnsubscribeAndComplaintPause(t *testing.T) {
 
 	body := map[string]any{"name": "Launch", "sender_email": "news@news.example.com", "subject": "Hi {{name}}", "html": "<p>Hello {{name}}</p>",
 		"recipients": "email,name\nasha@example.org,Asha\nasha@example.org,Asha\nbad-address,X\nbaraka@example.org,Baraka\n"}
-	if r := e.adm(admin, "POST", wsBase+"/campaigns", body); r.Code != 409 || errCode(r) != "bulk_domain_required" {
-		t.Fatalf("bulk without bulk domain: %d %s", r.Code, r.Raw)
+	if r := e.adm(admin, "POST", wsBase+"/campaigns", body); r.Code != 409 || errCode(r) != "sender_domain_not_verified" {
+		t.Fatalf("sender not on a verified domain: %d %s", r.Code, r.Raw)
+	}
+	if n := e.count(`SELECT count(*) FROM domains WHERE name='notify.example.com' AND bulk`); n != 0 {
+		t.Fatal("the provisioned domain is marked for bulk mail")
+	}
+	configured := map[string]any{"name": "From the configured domain", "sender_email": liveFrom, "subject": "Hi", "html": "<p>Hello</p>",
+		"recipients": "email\nconfigured@example.org\n"}
+	if c := e.admOK(admin, "POST", wsBase+"/campaigns", configured); str(c.JSON, "id") == "" {
+		t.Fatalf("campaign from the configured domain: %s", c.Raw)
 	}
 	e.verifiedDomain(admin, "sacas", "sandbox", "news.example.com", true)
 	e.admOK(admin, "POST", wsBase+"/senders", map[string]any{"email": "news@news.example.com"})

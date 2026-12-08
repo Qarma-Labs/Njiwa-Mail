@@ -360,7 +360,7 @@ function SenderForm({
           </Field>
           <Field
             label={phrase("Purpose")}
-            hint={phrase("Marketing senders must use a bulk domain.")}
+            hint={phrase("Marketing senders can use a verified sending domain. A separate bulk domain is optional.")}
           >
             <select
               className={selectClass}
