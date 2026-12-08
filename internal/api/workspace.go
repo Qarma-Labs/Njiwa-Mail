@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"net/http"
@@ -285,7 +286,7 @@ func (s *Server) workspaceRoutes(app *fiber.App) {
 				}
 			}
 		}
-		return s.eventStream(c, func(ctx context.Context) ([]sseEvent, error) {
+		return s.authEventStream(c, sc.ProjectID, false, func(ctx context.Context) ([]sseEvent, error) {
 			items, err := svc.InboxSince(ctx, sc.EnvID, after, afterID, 50)
 			out := make([]sseEvent, 0, len(items))
 			for _, it := range items {
@@ -1434,6 +1435,32 @@ type sseEvent struct {
 	Data     any
 }
 
+var errStreamUnauthorized = errors.New("stream_unauthorized")
+
+// authEventStream wraps eventStream so long-lived admin and workspace streams
+// re-verify the caller's session, MFA enrollment requirement, operator status,
+// and project membership on every poll tick. A revoked session, disabled user,
+// or removed member is disconnected promptly instead of streaming until StreamMax.
+func (s *Server) authEventStream(c fiber.Ctx, projectID string, requireOp bool, next func(context.Context) ([]sseEvent, error)) streamResponse {
+	tok := strings.Clone(c.Cookies(adminCookie))
+	return s.eventStream(c, func(ctx context.Context) ([]sseEvent, error) {
+		u, err := s.Svc.Session(ctx, tok)
+		if err != nil || u.MFAEnrollmentRequired {
+			return nil, errStreamUnauthorized
+		}
+		if requireOp && !u.Operator {
+			return nil, errStreamUnauthorized
+		}
+		if projectID != "" {
+			role, err := s.Svc.ProjectRole(ctx, u, projectID)
+			if err != nil || !service.RoleAtLeast(role, service.MemberViewer) {
+				return nil, errStreamUnauthorized
+			}
+		}
+		return next(ctx)
+	})
+}
+
 // eventStream answers with text/event-stream: next is polled for events
 // until the client goes away or StreamMax passes. A comment line every 15
 // seconds keeps proxies from closing an idle connection.
@@ -1462,7 +1489,11 @@ func (s *Server) eventStream(c fiber.Ctx, next func(context.Context) ([]sseEvent
 			for {
 				evs, err := next(ctx)
 				if err != nil {
-					fmt.Fprintf(w, "event: error\ndata: {\"code\":\"stream_unavailable\"}\n\n")
+					code := "stream_unavailable"
+					if errors.Is(err, errStreamUnauthorized) {
+						code = "unauthenticated"
+					}
+					fmt.Fprintf(w, "event: error\ndata: {\"code\":%q}\n\n", code)
 					_ = w.Flush()
 					return
 				}

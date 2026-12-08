@@ -266,35 +266,48 @@ func (s *Service) MFADisable(ctx context.Context, u *AdminUser, password, code s
 	if s.settingInt(ctx, "require_mfa") == 1 {
 		return newErr(409, "mfa_required_by_policy")
 	}
-	var hash string
 	var enabled bool
-	if err := s.Pool.QueryRow(ctx, `SELECT password_hash, totp_enabled FROM users WHERE id=$1`, u.ID).Scan(&hash, &enabled); err != nil {
+	if err := s.Pool.QueryRow(ctx, `SELECT totp_enabled FROM users WHERE id=$1`, u.ID).Scan(&enabled); err != nil {
 		return notFound(err)
 	}
 	if !enabled {
 		return newErr(409, "mfa_not_enabled")
 	}
-	if len(password) > maxPasswordBytes {
-		return errBadLogin
-	}
-	valid, err := withPasswordHashSlot(ctx, func() bool { return verifyPassword(hash, password) })
+	hash, err := s.verifyOwnPassword(ctx, u.ID, password)
 	if err != nil {
-		return unavailable("password_hash_busy", err)
-	}
-	if !valid {
-		return errBadLogin
+		return err
 	}
 	if _, err := s.checkSecondFactor(ctx, u.ID, code); err != nil {
 		return err
 	}
-	tag, err := s.Pool.Exec(ctx, `UPDATE users SET totp_enabled=false, totp_secret_enc=NULL, totp_last_step=0, recovery_hashes='{}', auth_version=auth_version+1 WHERE id=$1 AND password_hash=$2 AND totp_enabled`, u.ID, hash)
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return unavailable("begin", err)
+	}
+	defer tx.Rollback(ctx)
+	var reqMFA string
+	if err := tx.QueryRow(ctx, `SELECT value FROM settings WHERE key='require_mfa'`).Scan(&reqMFA); err == nil && reqMFA == "1" {
+		return newErr(409, "mfa_required_by_policy")
+	}
+	var version int64
+	err = tx.QueryRow(ctx, `UPDATE users SET totp_enabled=false, totp_secret_enc=NULL, totp_last_step=0, recovery_hashes='{}', auth_version=auth_version+1
+WHERE id=$1 AND password_hash=$2 AND totp_enabled RETURNING auth_version`, u.ID, hash).Scan(&version)
+	if errors.Is(err, db.ErrNoRows) {
+		return errBadLogin
+	}
 	if err != nil {
 		return unavailable("mfa_disable", err)
 	}
-	if tag.RowsAffected() != 1 {
-		return errBadLogin
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1 AND token_hash<>$2`, u.ID, u.tokenHash); err != nil {
+		return unavailable("session_revoke", err)
 	}
-	return s.Audit(ctx, u.Actor(), "mfa.disable", "user", u.ID, nil)
+	if _, err := tx.Exec(ctx, `UPDATE sessions SET auth_version=$3 WHERE user_id=$1 AND token_hash=$2`, u.ID, u.tokenHash, version); err != nil {
+		return unavailable("session_refresh", err)
+	}
+	if err := audit(ctx, tx, u.Actor(), "mfa.disable", "user", u.ID, nil); err != nil {
+		return unavailable("audit", err)
+	}
+	return tx.Commit(ctx)
 }
 
 // ResetMFA clears another user's second factor (lost device and recovery

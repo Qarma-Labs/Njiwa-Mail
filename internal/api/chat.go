@@ -280,7 +280,7 @@ func (s *Server) chatRoutes(app *fiber.App) {
 				}
 			}
 		}
-		return s.eventStream(c, func(cx context.Context) ([]sseEvent, error) {
+		return s.authEventStream(c, sc.ProjectID, false, func(cx context.Context) ([]sseEvent, error) {
 			items, err := svc.ChatVisitorMessagesSince(cx, sc.EnvID, after, afterID, 50)
 			out := make([]sseEvent, 0, len(items))
 			for _, it := range items {

@@ -120,10 +120,21 @@ func TestProjectMembersAndRoles(t *testing.T) {
 	if r := e.adm(alice, "PATCH", wsBase+"/members/"+aliceID, map[string]any{"role": "viewer"}); r.Code != 409 || errCode(r) != "last_owner" {
 		t.Fatalf("demoted the last owner: %d %s", r.Code, r.Raw)
 	}
+	if r := add(alice, "alice@njiwa.co.tz", "viewer"); r.Code != 409 || errCode(r) != "last_owner" {
+		t.Fatalf("demoted the last owner via POST /members upsert: %d %s", r.Code, r.Raw)
+	}
 	if r := e.adm(alice, "DELETE", wsBase+"/members/"+aliceID, nil); r.Code != 409 || errCode(r) != "last_owner" {
 		t.Fatalf("removed the last owner: %d %s", r.Code, r.Raw)
 	}
 	e.admOK(alice, "PATCH", wsBase+"/members/"+daveID, map[string]any{"role": "owner"})
+	// A disabled second owner must not allow removing or demoting the last enabled owner.
+	_, err := e.pool.Exec(ctx, `UPDATE users SET disabled=true WHERE id=$1`, daveID)
+	e.must(err)
+	if r := e.adm(alice, "DELETE", wsBase+"/members/"+aliceID, nil); r.Code != 409 || errCode(r) != "last_owner" {
+		t.Fatalf("removed last enabled owner while other owner was disabled: %d %s", r.Code, r.Raw)
+	}
+	_, err = e.pool.Exec(ctx, `UPDATE users SET disabled=false WHERE id=$1`, daveID)
+	e.must(err)
 	e.admOK(dave, "PATCH", wsBase+"/members/"+aliceID, map[string]any{"role": "viewer"}) // now fine
 
 	// Removing a member closes the project to them at once.
@@ -147,7 +158,7 @@ func TestProjectMembersAndRoles(t *testing.T) {
 		t.Fatalf("another member opened a project they are not in: %d", r.Code)
 	}
 	// Disabled users cannot be added.
-	_, err := e.svc.CreateUserWith(ctx, "erin@njiwa.co.tz", adminPass, "admin", false)
+	_, err = e.svc.CreateUserWith(ctx, "erin@njiwa.co.tz", adminPass, "admin", false)
 	e.must(err)
 	_, err = e.pool.Exec(ctx, `UPDATE users SET disabled=true WHERE email='erin@njiwa.co.tz'`)
 	e.must(err)
@@ -173,6 +184,9 @@ func TestWorkspaceRouteRoles(t *testing.T) {
 		{"POST", "/chat/widgets", "admin"},
 		{"POST", "/keys", "admin"},
 		{"POST", "/webhooks", "admin"},
+		{"POST", "/webhook-deliveries/:id/replay", "admin"},
+		{"DELETE", "/messages/:id", "admin"},
+		{"POST", "/inbox/:id/block", "admin"},
 		{"DELETE", "/senders/:id", "admin"},
 		{"POST", "/domains/:id/verify-message", "admin"},
 		{"POST", "/privacy/delete", "admin"},

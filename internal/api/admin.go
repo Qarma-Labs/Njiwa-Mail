@@ -733,7 +733,7 @@ func (s *Server) adminRoutes(app *fiber.App) {
 	h("GET /platform/stream", s.op(func(c fiber.Ctx, u *service.AdminUser) (any, error) {
 		lastAlert := svc.LatestAlertID(reqCtx(c))
 		var lastSnap time.Time
-		return s.eventStream(c, func(cx context.Context) ([]sseEvent, error) {
+		return s.authEventStream(c, "", true, func(cx context.Context) ([]sseEvent, error) {
 			var out []sseEvent
 			if time.Since(lastSnap) >= 5*time.Second {
 				snap, err := svc.PlatformSnapshot(cx)

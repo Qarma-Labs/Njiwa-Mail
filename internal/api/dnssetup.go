@@ -85,7 +85,7 @@ func (s *Server) dnsRoutes(app *fiber.App) {
 		if c.Query("error") != "" {
 			return s.oauthBack("", "", "", "denied"), nil
 		}
-		project, domainID, conn, err := svc.CompleteDNSOAuth(ctx(c), u.Actor(), c.Query("code"), c.Query("state"))
+		project, domainID, conn, err := svc.CompleteDNSOAuth(ctx(c), u, c.Query("code"), c.Query("state"))
 		if err != nil {
 			code := "failed"
 			if e, ok := service.IsError(err); ok {

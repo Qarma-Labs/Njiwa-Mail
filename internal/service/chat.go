@@ -235,13 +235,21 @@ func (s *Service) ChatOrigins(ctx context.Context, id string) ([]string, error) 
 	return w.Origins, nil
 }
 
-// checkChatOrigin refuses a browser page that is not on the allowlist. A
-// client that sends neither Origin nor Referer is not a browser; the session
-// token and the limits hold it.
+// checkChatOrigin refuses a browser page that is not on the allowlist, including
+// opaque or malformed origins like "Origin: null". A client that sends neither
+// Origin nor Referer is not a browser; the session token and the limits hold it.
 func checkChatOrigin(origins []string, origin, referer string) error {
-	o := NormalizeOrigin(origin)
-	if o == "" {
-		o = NormalizeOrigin(referer)
+	var o string
+	if raw := strings.TrimSpace(origin); raw != "" {
+		o = NormalizeOrigin(raw)
+		if o == "" {
+			return newErr(403, "origin_not_allowed")
+		}
+	} else if raw := strings.TrimSpace(referer); raw != "" {
+		o = NormalizeOrigin(raw)
+		if o == "" {
+			return newErr(403, "origin_not_allowed")
+		}
 	}
 	if o == "" {
 		return nil
@@ -844,7 +852,10 @@ func (s *Service) UpdateChatConversation(ctx context.Context, sc *Scope, id stri
 	}
 	if assignee != nil && *assignee != "" {
 		var ok bool
-		if err := s.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id=$1)`, *assignee).Scan(&ok); err != nil || !ok {
+		if err := s.Pool.QueryRow(ctx, `SELECT EXISTS (
+  SELECT 1 FROM users u WHERE u.id=$1 AND NOT u.disabled
+    AND (u.installation_operator OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=$2 AND pm.user_id=u.id))
+)`, *assignee, sc.ProjectID).Scan(&ok); err != nil || !ok {
 			return badRequest("unknown user")
 		}
 	}

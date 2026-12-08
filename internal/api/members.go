@@ -42,7 +42,10 @@ func NeededRole(method, rel string) string {
 	if under("/forms/submissions") || under("/chat/conversations") {
 		return service.MemberDeveloper
 	}
-	for _, p := range []string{"/keys", "/webhooks", "/senders", "/domains", "/dns-setups", "/mailboxes", "/suppressions",
+	if (rel == "/messages/:id" && method == "DELETE") || rel == "/inbox/:id/block" {
+		return service.MemberAdmin
+	}
+	for _, p := range []string{"/keys", "/webhooks", "/webhook-deliveries", "/senders", "/domains", "/dns-setups", "/mailboxes", "/suppressions",
 		"/chat/widgets", "/forms", "/blocked-senders", "/receiving-domains"} {
 		if under(p) {
 			return service.MemberAdmin

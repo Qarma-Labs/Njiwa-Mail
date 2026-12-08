@@ -306,10 +306,20 @@ func (s *Service) SubmitForm(ctx context.Context, p FormPost) (*FormResult, erro
 		return nil, unavailable("form", err)
 	}
 	// Browsers send Origin (or at least Referer); a page elsewhere is refused.
+	// An opaque or malformed Origin/Referer (such as "Origin: null" from a
+	// sandboxed iframe or data: URL) fails closed instead of bypassing the check.
 	// A client that sends neither is not a browser, and is held by the limits.
-	origin := NormalizeOrigin(p.Origin)
-	if origin == "" {
-		origin = NormalizeOrigin(p.Referer)
+	var origin string
+	if raw := strings.TrimSpace(p.Origin); raw != "" {
+		origin = NormalizeOrigin(raw)
+		if origin == "" {
+			return nil, newErr(403, "origin_not_allowed")
+		}
+	} else if raw := strings.TrimSpace(p.Referer); raw != "" {
+		origin = NormalizeOrigin(raw)
+		if origin == "" {
+			return nil, newErr(403, "origin_not_allowed")
+		}
 	}
 	if origin != "" {
 		ok := false
@@ -741,7 +751,11 @@ func (s *Service) UpdateFormSubmission(ctx context.Context, sc *Scope, id string
 			if !uuidRe.MatchString(*assignee) {
 				return badRequest("unknown user")
 			}
-			tag, err := tx.Exec(ctx, `UPDATE form_submissions SET assigned_to=$2 WHERE id=$1 AND EXISTS (SELECT 1 FROM users WHERE id=$2 AND NOT disabled)`, id, *assignee)
+			tag, err := tx.Exec(ctx, `UPDATE form_submissions SET assigned_to=$2
+WHERE id=$1 AND EXISTS (
+  SELECT 1 FROM users u WHERE u.id=$2 AND NOT u.disabled
+    AND (u.installation_operator OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=$3 AND pm.user_id=u.id))
+)`, id, *assignee, sc.ProjectID)
 			if err != nil {
 				return unavailable("form_submission", err)
 			}

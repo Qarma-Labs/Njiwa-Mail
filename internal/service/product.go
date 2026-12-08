@@ -153,13 +153,18 @@ GROUP BY 1 ORDER BY 1`, project, mode, template, domain)
 }
 
 func (s *Service) ListSessions(ctx context.Context, userID string) ([]map[string]any, error) {
-	return s.maps(ctx, `SELECT encode(token_hash,'hex') AS id, ip, user_agent, created_at, expires_at FROM sessions WHERE user_id=$1 AND expires_at>now() ORDER BY created_at DESC`, userID)
+	return s.maps(ctx, `SELECT encode(s.token_hash,'hex') AS id, s.ip, s.user_agent, s.created_at, s.expires_at
+FROM sessions s JOIN users u ON u.id=s.user_id
+WHERE s.user_id=$1 AND s.expires_at>now() AND s.auth_version=u.auth_version AND NOT u.disabled
+ORDER BY s.created_at DESC`, userID)
 }
 
 // MySessions lists the signed-in user's live sessions and marks the one making this request.
 func (s *Service) MySessions(ctx context.Context, u *AdminUser) ([]map[string]any, error) {
-	return s.maps(ctx, `SELECT encode(token_hash,'hex') AS id, ip, user_agent, created_at, expires_at, token_hash=$2 AS current
-FROM sessions WHERE user_id=$1 AND expires_at>now() ORDER BY token_hash=$2 DESC, created_at DESC`, u.ID, u.tokenHash)
+	return s.maps(ctx, `SELECT encode(s.token_hash,'hex') AS id, s.ip, s.user_agent, s.created_at, s.expires_at, s.token_hash=$2 AS current
+FROM sessions s JOIN users u ON u.id=s.user_id
+WHERE s.user_id=$1 AND s.expires_at>now() AND s.auth_version=u.auth_version AND NOT u.disabled
+ORDER BY s.token_hash=$2 DESC, s.created_at DESC`, u.ID, u.tokenHash)
 }
 
 func (s *Service) RevokeSession(ctx context.Context, userID, id string) error {

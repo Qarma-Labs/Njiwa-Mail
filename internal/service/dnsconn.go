@@ -516,9 +516,11 @@ func (s *Service) oauthForm(extra url.Values) url.Values {
 }
 
 // CompleteDNSOAuth finishes the flow. The state is consumed atomically (so a
-// replay fails), must belong to this user, and must be unexpired. It returns
-// the project name so the caller can send the browser back to the right page.
-func (s *Service) CompleteDNSOAuth(ctx context.Context, a Actor, code, state string) (project, domainID string, conn map[string]any, err error) {
+// replay fails), must belong to this user, and must be unexpired. The user's
+// current project role is re-checked so a member demoted or removed while at
+// the provider cannot finish connecting DNS. It returns the project name so
+// the caller can send the browser back to the right page.
+func (s *Service) CompleteDNSOAuth(ctx context.Context, u *AdminUser, code, state string) (project, domainID string, conn map[string]any, err error) {
 	if code == "" || state == "" || len(state) > 256 || len(code) > 2048 {
 		return "", "", nil, badRequest("the sign-in response is incomplete")
 	}
@@ -531,8 +533,15 @@ RETURNING project_id::text, user_id::text, verifier_enc, redirect_uri, domain_id
 	if err != nil {
 		return "", "", nil, &Error{Status: 400, Code: "oauth_state_invalid", Message: "This sign-in link is invalid, expired or was already used. Start again."}
 	}
-	if userID != a.UserID {
+	if userID != u.ID {
 		return "", "", nil, &Error{Status: 403, Code: "oauth_state_invalid", Message: "This sign-in was started by someone else."}
+	}
+	role, err := s.ProjectRole(ctx, u, projectID)
+	if err != nil {
+		return "", "", nil, err
+	}
+	if !RoleAtLeast(role, MemberAdmin) {
+		return "", "", nil, &Error{Status: 403, Code: "insufficient_role", Message: "Only a project admin or owner can connect DNS."}
 	}
 	verifier, err := s.Box.Open(venc, []byte("dns-oauth:"+hex.EncodeToString(sum[:])))
 	if err != nil {
@@ -556,7 +565,7 @@ RETURNING project_id::text, user_id::text, verifier_enc, redirect_uri, domain_id
 		t := time.Now().Add(time.Duration(tok.Expires) * time.Second)
 		exp = &t
 	}
-	v, err := s.saveConnection(ctx, sc, a, p, "cloudflare", "oauth", "", tok.Access, tok.Refresh, exp)
+	v, err := s.saveConnection(ctx, sc, u.Actor(), p, "cloudflare", "oauth", "", tok.Access, tok.Refresh, exp)
 	d := ""
 	if dom != nil {
 		d = *dom

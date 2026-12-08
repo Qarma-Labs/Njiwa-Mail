@@ -104,7 +104,7 @@ ORDER BY (m.role='owner') DESC, u.email`, sc.ProjectID)
 }
 
 // AddMember adds an existing, enabled user to the project (creating users is an operator task).
-// Only an owner may grant owner.
+// Only an owner may grant or change an owner role, and the last enabled owner cannot be demoted.
 func (s *Service) AddMember(ctx context.Context, sc *Scope, actor *AdminUser, actorRole, email, role string) error {
 	if !validMemberRole(role) {
 		return badRequest("the role is viewer, developer, admin or owner")
@@ -116,9 +116,18 @@ func (s *Service) AddMember(ctx context.Context, sc *Scope, actor *AdminUser, ac
 	if !ok {
 		return badRequest("enter the email address of an existing user")
 	}
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return unavailable("begin", err)
+	}
+	defer tx.Rollback(ctx)
+	// Serialize membership mutations per project so concurrent last-owner checks cannot race.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM projects WHERE id=$1 FOR UPDATE`, sc.ProjectID); err != nil {
+		return unavailable("project_members", err)
+	}
 	var uid string
 	var disabled bool
-	if err := s.Pool.QueryRow(ctx, `SELECT id::text, disabled FROM users WHERE email=$1`, e).Scan(&uid, &disabled); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT id::text, disabled FROM users WHERE email=$1`, e).Scan(&uid, &disabled); err != nil {
 		if errors.Is(err, db.ErrNoRows) {
 			return &Error{Status: 404, Code: "user_not_found", Message: "no user has this address; an operator creates users"}
 		}
@@ -127,14 +136,30 @@ func (s *Service) AddMember(ctx context.Context, sc *Scope, actor *AdminUser, ac
 	if disabled {
 		return badRequest("this user is disabled")
 	}
-	if _, err := s.Pool.Exec(ctx, `INSERT INTO project_members(project_id, user_id, role, added_by) VALUES ($1,$2,$3,$4)
+	var cur string
+	err = tx.QueryRow(ctx, `SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE`, sc.ProjectID, uid).Scan(&cur)
+	if err != nil && !errors.Is(err, db.ErrNoRows) {
+		return unavailable("project_members", err)
+	}
+	if cur == MemberOwner && role != MemberOwner {
+		if actorRole != MemberOwner {
+			return &Error{Status: 403, Code: "insufficient_role", Message: "only an owner can change an owner's role"}
+		}
+		if err := lastOwnerCheck(ctx, tx, sc.ProjectID); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO project_members(project_id, user_id, role, added_by) VALUES ($1,$2,$3,$4)
 ON CONFLICT (project_id, user_id) DO UPDATE SET role=EXCLUDED.role`, sc.ProjectID, uid, role, actor.Email); err != nil {
 		return unavailable("project_members", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return unavailable("commit", err)
 	}
 	return nil
 }
 
-// SetMemberRole changes a member's role. The last owner cannot be demoted.
+// SetMemberRole changes a member's role. The last enabled owner cannot be demoted.
 func (s *Service) SetMemberRole(ctx context.Context, sc *Scope, userID, role string) error {
 	if !validMemberRole(role) {
 		return badRequest("the role is viewer, developer, admin or owner")
@@ -147,6 +172,9 @@ func (s *Service) SetMemberRole(ctx context.Context, sc *Scope, userID, role str
 		return unavailable("begin", err)
 	}
 	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM projects WHERE id=$1 FOR UPDATE`, sc.ProjectID); err != nil {
+		return unavailable("project_members", err)
+	}
 	var cur string
 	if err := tx.QueryRow(ctx, `SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE`, sc.ProjectID, userID).Scan(&cur); err != nil {
 		if errors.Is(err, db.ErrNoRows) {
@@ -168,7 +196,7 @@ func (s *Service) SetMemberRole(ctx context.Context, sc *Scope, userID, role str
 	return nil
 }
 
-// RemoveMember removes a member. The last owner cannot be removed.
+// RemoveMember removes a member. The last enabled owner cannot be removed.
 func (s *Service) RemoveMember(ctx context.Context, sc *Scope, userID string) error {
 	if !uuidRe.MatchString(userID) {
 		return newErr(404, "not_found")
@@ -178,6 +206,9 @@ func (s *Service) RemoveMember(ctx context.Context, sc *Scope, userID string) er
 		return unavailable("begin", err)
 	}
 	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM projects WHERE id=$1 FOR UPDATE`, sc.ProjectID); err != nil {
+		return unavailable("project_members", err)
+	}
 	var cur string
 	if err := tx.QueryRow(ctx, `SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2 FOR UPDATE`, sc.ProjectID, userID).Scan(&cur); err != nil {
 		if errors.Is(err, db.ErrNoRows) {
@@ -201,7 +232,7 @@ func (s *Service) RemoveMember(ctx context.Context, sc *Scope, userID string) er
 
 func lastOwnerCheck(ctx context.Context, tx *db.Tx, projectID string) error {
 	var n int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM project_members WHERE project_id=$1 AND role='owner'`, projectID).Scan(&n); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM project_members pm JOIN users u ON u.id=pm.user_id WHERE pm.project_id=$1 AND pm.role='owner' AND NOT u.disabled`, projectID).Scan(&n); err != nil {
 		return unavailable("project_members", err)
 	}
 	if n <= 1 {
