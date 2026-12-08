@@ -205,11 +205,26 @@ FROM forms f WHERE f.environment_id=$1 ORDER BY f.name`, sc.EnvID)
 // IssueFormNonce hands a page a single-use nonce for its form. It reports
 // whether the form exists and which origins may use it.
 func (s *Service) IssueFormNonce(ctx context.Context, formID string) (string, []string, error) {
+	return s.IssueFormNonceFrom(ctx, formID, "")
+}
+
+// IssueFormNonceFrom is IssueFormNonce with per-IP and per-form rate limits
+// so an unauthenticated caller cannot bloat form_nonces.
+func (s *Service) IssueFormNonceFrom(ctx context.Context, formID, ip string) (string, []string, error) {
 	if err := s.formsOn(); err != nil {
 		return "", nil, err
 	}
+	if ip != "" {
+		ipKey := hex.EncodeToString(s.Box.MAC("form-ip", []byte(ip))[:8])
+		if err := s.formLimit(ctx, "fm:nonce:ip:"+ipKey+":min", time.Minute, 30); err != nil {
+			return "", nil, err
+		}
+	}
 	origins, err := s.formOrigins(ctx, formID)
 	if err != nil {
+		return "", nil, err
+	}
+	if err := s.formLimit(ctx, "fm:nonce:form:"+formID+":min", time.Minute, 120); err != nil {
 		return "", nil, err
 	}
 	n, err := randToken(24)

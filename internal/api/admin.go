@@ -274,13 +274,9 @@ func (s *Server) adminRoutes(app *fiber.App) {
 		if err := decode(c, &in); err != nil {
 			return nil, err
 		}
-		if err := svc.CreateProjectWithDefaults(reqCtx(c), in.Name); err != nil {
+		if err := svc.CreateProjectForUser(reqCtx(c), u, in.Name); err != nil {
 			return nil, err
 		}
-		if err := svc.AddCreatorAsOwner(reqCtx(c), u, strings.TrimSpace(in.Name)); err != nil {
-			return nil, err
-		}
-		s.audit(c, u, "project.create", "project", in.Name, nil)
 		return nil, nil
 	})
 	h("PATCH /projects/{name}", func(c fiber.Ctx, u *service.AdminUser) (any, error) {
@@ -767,25 +763,15 @@ func (s *Server) adminRoutes(app *fiber.App) {
 		if err := decode(c, &in); err != nil {
 			return nil, err
 		}
-		if err := svc.UpdateUser(reqCtx(c), c.Params("id"), in.Role, in.Disabled, in.Password); err != nil {
+		if err := svc.PatchUser(reqCtx(c), u.Actor(), c.Params("id"), service.UserPatch{
+			Role:                 in.Role,
+			Disabled:             in.Disabled,
+			Password:             in.Password,
+			InstallationOperator: in.InstallationOperator,
+			ResetMFA:             in.ResetMFA,
+		}); err != nil {
 			return nil, err
 		}
-		if in.InstallationOperator != nil {
-			if err := svc.SetOperator(reqCtx(c), c.Params("id"), *in.InstallationOperator); err != nil {
-				return nil, err
-			}
-			s.audit(c, u, "user.operator", "user", c.Params("id"), map[string]any{"installation_operator": *in.InstallationOperator})
-		}
-		if in.ResetMFA {
-			if err := svc.ResetMFA(reqCtx(c), u.Actor(), c.Params("id")); err != nil {
-				return nil, err
-			}
-		}
-		if in.Role != nil {
-			role := service.RoleAdmin
-			in.Role = &role
-		}
-		s.audit(c, u, "user.update", "user", c.Params("id"), map[string]any{"role": in.Role, "disabled": in.Disabled, "password_changed": in.Password != nil})
 		return nil, nil
 	}))
 	h("GET /audit", func(c fiber.Ctx, u *service.AdminUser) (any, error) {

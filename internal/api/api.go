@@ -368,7 +368,7 @@ func (s *Server) adm(h adminFn) fiber.Handler {
 		}
 		// The operator requires MFA and this user has none: only enrolment,
 		// "who am I" and sign-out work until it is set up.
-		if u.MFAEnrollmentRequired && !mfaEnrolmentPath(c.Path()) {
+		if u.MFAEnrollmentRequired && !mfaEnrolmentPath(c.Route().Path) {
 			return writeErr(c, &service.Error{Status: 403, Code: "mfa_enrollment_required"})
 		}
 		out, err := h(c, u)

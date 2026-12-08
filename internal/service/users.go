@@ -272,6 +272,115 @@ func (s *Service) SetOperator(ctx context.Context, id string, operator bool) err
 	return tx.Commit(ctx)
 }
 
+// UserPatch is the atomic set of operator edits applied to a user in one transaction.
+type UserPatch struct {
+	Role                 *string
+	Disabled             *bool
+	Password             *string
+	InstallationOperator *bool
+	ResetMFA             bool
+}
+
+// PatchUser applies any combination of role, disabled, password, operator flag,
+// and MFA reset atomically in a single transaction alongside its audit entries.
+// A refusal (such as 409 last_operator or 409 last_user) rolls back every change.
+func (s *Service) PatchUser(ctx context.Context, actor Actor, id string, in UserPatch) error {
+	if !uuidRe.MatchString(id) {
+		return newErr(404, "not_found")
+	}
+	var role *string
+	if in.Role != nil {
+		canon, err := canonicalRole(*in.Role)
+		if err != nil {
+			return err
+		}
+		role = &canon
+	}
+	var hash *string
+	if in.Password != nil {
+		if err := checkPassword(*in.Password); err != nil {
+			return err
+		}
+		h, err := hashPasswordContext(ctx, *in.Password)
+		if err != nil {
+			return unavailable("password_hash_busy", err)
+		}
+		hash = &h
+	}
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return unavailable("begin", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(727003)`); err != nil {
+		return unavailable("lock", err)
+	}
+	var oldRole string
+	var oldDisabled, oldOperator bool
+	if err := tx.QueryRow(ctx, `SELECT role, disabled, installation_operator FROM users WHERE id=$1 FOR UPDATE`, id).Scan(&oldRole, &oldDisabled, &oldOperator); errors.Is(err, db.ErrNoRows) {
+		return newErr(404, "not_found")
+	} else if err != nil {
+		return unavailable("user_read", err)
+	}
+	revoke := in.ResetMFA ||
+		hash != nil ||
+		(in.Disabled != nil && *in.Disabled != oldDisabled) ||
+		(role != nil && *role != oldRole) ||
+		(in.InstallationOperator != nil && *in.InstallationOperator != oldOperator)
+	tag, err := tx.Exec(ctx, `UPDATE users SET
+  role = COALESCE($2, role),
+  disabled = COALESCE($3, disabled),
+  password_hash = COALESCE($4, password_hash),
+  installation_operator = COALESCE($5, installation_operator),
+  totp_enabled = CASE WHEN $6 THEN false ELSE totp_enabled END,
+  totp_secret_enc = CASE WHEN $6 THEN NULL ELSE totp_secret_enc END,
+  totp_last_step = CASE WHEN $6 THEN 0 ELSE totp_last_step END,
+  totp_failed = CASE WHEN $6 THEN 0 ELSE totp_failed END,
+  totp_locked_until = CASE WHEN $6 THEN NULL ELSE totp_locked_until END,
+  recovery_hashes = CASE WHEN $6 THEN '{}' ELSE recovery_hashes END,
+  auth_version = auth_version + CASE WHEN $7 THEN 1 ELSE 0 END
+WHERE id=$1`, id, role, in.Disabled, hash, in.InstallationOperator, in.ResetMFA, revoke)
+	if err != nil {
+		return unavailable("user_update", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return newErr(404, "not_found")
+	}
+	var enabled bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE NOT disabled)`).Scan(&enabled); err != nil {
+		return unavailable("user_count", err)
+	}
+	if !enabled {
+		return newErr(409, "last_user")
+	}
+	if err := requireOperatorLeft(ctx, tx); err != nil {
+		return err
+	}
+	if revoke {
+		if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, id); err != nil {
+			return unavailable("session_revoke", err)
+		}
+	}
+	if in.InstallationOperator != nil {
+		if err := audit(ctx, tx, actor, "user.operator", "user", id, map[string]any{"installation_operator": *in.InstallationOperator}); err != nil {
+			return unavailable("audit", err)
+		}
+	}
+	if in.ResetMFA {
+		if err := audit(ctx, tx, actor, "mfa.reset", "user", id, nil); err != nil {
+			return unavailable("audit", err)
+		}
+	}
+	if err := audit(ctx, tx, actor, "user.update", "user", id, map[string]any{"role": role, "disabled": in.Disabled, "password_changed": hash != nil}); err != nil {
+		return unavailable("audit", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return unavailable("commit", err)
+	}
+	_ = s.SealAudit(ctx)
+	return nil
+}
+
 func requireOperatorLeft(ctx context.Context, tx *db.Tx) error {
 	var exists bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE NOT disabled AND installation_operator)`).Scan(&exists); err != nil {

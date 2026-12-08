@@ -74,17 +74,58 @@ FROM projects p ORDER BY p.name`)
 // CreateProjectWithDefaults creates a project and applies the default quotas
 // from settings.
 func (s *Service) CreateProjectWithDefaults(ctx context.Context, name string) error {
+	return s.CreateProjectForUser(ctx, nil, name)
+}
+
+// CreateProjectForUser creates a project, its sandbox/live environments,
+// default quotas, creator owner membership (for non-operators), and the
+// project.create audit entry atomically in one transaction.
+func (s *Service) CreateProjectForUser(ctx context.Context, u *AdminUser, name string) error {
 	name = strings.TrimSpace(name)
 	if !projectNameRe(name) {
 		return badRequest("project name must be 1-64 letters, digits, dashes or underscores")
 	}
-	if err := s.CreateProject(ctx, name); err != nil {
+	perMin := s.settingInt(ctx, "default_send_per_minute")
+	perDay := s.settingInt(ctx, "default_send_per_day")
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return unavailable("project_create", err)
+	}
+	defer tx.Rollback(ctx)
+	var pid string
+	if err := tx.QueryRow(ctx, `INSERT INTO projects(name) VALUES($1) RETURNING id::text`, name).Scan(&pid); err != nil {
 		if strings.Contains(err.Error(), "23505") || strings.Contains(err.Error(), "duplicate") {
 			return newErr(409, "project_exists")
 		}
 		return unavailable("project_create", err)
 	}
-	return opErr(s.SetQuotas(ctx, name, s.settingInt(ctx, "default_send_per_minute"), s.settingInt(ctx, "default_send_per_day"), 0, 0))
+	if _, err := tx.Exec(ctx, `INSERT INTO environments(project_id, mode, restrict_recipients) VALUES ($1,'sandbox',false),($1,'live',true)`, pid); err != nil {
+		return unavailable("project_create", err)
+	}
+	if perMin > 0 || perDay > 0 {
+		if _, err := tx.Exec(ctx, `UPDATE projects SET
+ send_per_minute=CASE WHEN $2>0 THEN $2 ELSE send_per_minute END,
+ send_per_day=CASE WHEN $3>0 THEN $3 ELSE send_per_day END WHERE id=$1`, pid, perMin, perDay); err != nil {
+			return unavailable("project_create", err)
+		}
+	}
+	if u != nil && !u.Operator {
+		if _, err := tx.Exec(ctx, `INSERT INTO project_members(project_id, user_id, role, added_by) VALUES ($1,$2,'owner',$3) ON CONFLICT DO NOTHING`, pid, u.ID, u.Email); err != nil {
+			return unavailable("project_members", err)
+		}
+	}
+	if u != nil {
+		if err := audit(ctx, tx, u.Actor(), "project.create", "project", name, nil); err != nil {
+			return unavailable("audit", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return unavailable("commit", err)
+	}
+	if u != nil {
+		_ = s.SealAudit(ctx)
+	}
+	return nil
 }
 
 func projectNameRe(n string) bool {

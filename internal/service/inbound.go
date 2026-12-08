@@ -271,11 +271,19 @@ ON CONFLICT (spool_id, envelope_to) DO NOTHING`,
 				}
 			}
 		}
-		ref, dmID := headerOne(p.Headers, "In-Reply-To"), headerOne(p.Headers, "X-DM-Message-ID")
-		if _, err := tx.Exec(ctx, `UPDATE inbound_messages SET search_tsv=to_tsvector('simple', $2),
-in_reply_to_message_id=(SELECT id FROM messages WHERE smtp_message_id=$3 OR id::text=$4 LIMIT 1) WHERE id=$1`,
-			id, clean(p.Subject+" "+p.HeaderFrom+" "+p.Text, 8000), strings.Trim(ref, "<> "), dmID); err != nil {
-			return 0, err
+		ref := strings.Trim(headerOne(p.Headers, "In-Reply-To"), "<> ")
+		dmID := strings.TrimSpace(headerOne(p.Headers, "X-DM-Message-ID"))
+		if ref != "" || dmID != "" {
+			if _, err := tx.Exec(ctx, `UPDATE inbound_messages SET search_tsv=to_tsvector('simple', $2),
+in_reply_to_message_id=(SELECT id FROM messages WHERE environment_id=$5 AND (($3<>'' AND smtp_message_id=$3) OR ($4<>'' AND id::text=$4)) LIMIT 1) WHERE id=$1`,
+				id, clean(p.Subject+" "+p.HeaderFrom+" "+p.Text, 8000), ref, dmID, r.EnvironmentID); err != nil {
+				return 0, err
+			}
+		} else {
+			if _, err := tx.Exec(ctx, `UPDATE inbound_messages SET search_tsv=to_tsvector('simple', $2) WHERE id=$1`,
+				id, clean(p.Subject+" "+p.HeaderFrom+" "+p.Text, 8000)); err != nil {
+				return 0, err
+			}
 		}
 		if _, err := tx.Exec(ctx, `SELECT dm_emit($1::uuid, 'inbound.received', jsonb_build_object('inbound_id', $2::text, 'address_id', $3::text,
   'attachment_count', $4::int, 'raw_size', $5::int), $6::uuid)`, r.EnvironmentID, id, r.AddressID, len(p.Attachments), it.Size, r.EndpointID); err != nil {

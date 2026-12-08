@@ -117,7 +117,7 @@ func (s *Server) formRoutes(app *fiber.App) {
 		return c.SendStatus(204)
 	})
 	app.Get("/v1/forms/:id/nonce", func(c fiber.Ctx) error {
-		n, origins, err := svc.IssueFormNonce(reqCtx(c), c.Params("id"))
+		n, origins, err := svc.IssueFormNonceFrom(reqCtx(c), c.Params("id"), s.clientIP(c))
 		if err != nil {
 			return writeErr(c, err)
 		}
