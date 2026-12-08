@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -182,50 +183,57 @@ func (s *Service) ssoThrottle(ctx context.Context, ip string) error {
 	return nil
 }
 
-// StartSSO returns the provider's authorization URL for a new sign-in.
-func (s *Service) StartSSO(ctx context.Context, providerID, ip string) (string, error) {
+// SSOStateCookie returns the keyed MAC that binds an OIDC state parameter to
+// the browser that initiated sign-in (preventing login CSRF).
+func (s *Service) SSOStateCookie(state string) string {
+	return hex.EncodeToString(s.Box.MAC("sso-state-cookie", []byte(state)))
+}
+
+// StartSSO returns the provider's authorization URL and a browser-binding
+// state cookie value for a new sign-in.
+func (s *Service) StartSSO(ctx context.Context, providerID, ip string) (authURL, stateCookie string, err error) {
 	if !uuidRe.MatchString(providerID) {
-		return "", newErr(404, "not_found")
+		return "", "", newErr(404, "not_found")
 	}
 	redirect, err := s.redirectURI()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := s.ssoThrottle(ctx, ip); err != nil {
-		return "", err
+		return "", "", err
 	}
 	var issuer, clientID string
 	err = s.Pool.QueryRow(ctx, `SELECT issuer, client_id FROM sso_providers WHERE id=$1 AND enabled`, providerID).Scan(&issuer, &clientID)
 	if errors.Is(err, db.ErrNoRows) {
-		return "", newErr(404, "not_found")
+		return "", "", newErr(404, "not_found")
 	}
 	if err != nil {
-		return "", unavailable("sso_provider", err)
+		return "", "", unavailable("sso_provider", err)
 	}
 	p, err := s.oidc.Discover(ctx, issuer)
 	if err != nil {
 		slog.Warn("sso discovery failed", "err", err)
-		return "", &Error{Status: 502, Code: "sso_unavailable"}
+		return "", "", &Error{Status: 502, Code: "sso_unavailable"}
 	}
 	state, err1 := randToken(32)
 	nonce, err2 := randToken(24)
 	verifier, err3 := randToken(48)
 	if err1 != nil || err2 != nil || err3 != nil {
-		return "", unavailable("sso_random", errors.New("random source failed"))
+		return "", "", unavailable("sso_random", errors.New("random source failed"))
 	}
 	sh := sha256.Sum256([]byte(state))
 	sealed, err := s.Box.Seal([]byte(verifier), []byte("sso-state:"+hex.EncodeToString(sh[:])))
 	if err != nil {
-		return "", unavailable("seal", err)
+		return "", "", unavailable("seal", err)
 	}
 	if _, err := s.Pool.Exec(ctx, `DELETE FROM sso_states WHERE expires_at < now()`); err != nil {
-		return "", unavailable("sso_state", err)
+		return "", "", unavailable("sso_state", err)
 	}
 	if _, err := s.Pool.Exec(ctx, `INSERT INTO sso_states(state_hash, provider_id, nonce, verifier_enc, expires_at) VALUES ($1,$2,$3,$4, now() + interval '10 minutes')`,
 		sh[:], providerID, nonce, sealed); err != nil {
-		return "", unavailable("sso_state", err)
+		return "", "", unavailable("sso_state", err)
 	}
-	return oidc.AuthCodeURL(p, clientID, redirect, state, nonce, verifier), nil
+	return oidc.AuthCodeURL(p, clientID, redirect, state, nonce, verifier), s.SSOStateCookie(state), nil
 }
 
 // SSOResult is the end of a provider sign-in: a session, or a pending
@@ -238,16 +246,19 @@ type SSOResult struct {
 
 // FinishSSO handles the provider's redirect back. Every failure is the same
 // 401 sso_failed; the reason goes to the log only.
-func (s *Service) FinishSSO(ctx context.Context, state, code, ip, userAgent string) (*SSOResult, error) {
+func (s *Service) FinishSSO(ctx context.Context, state, stateCookie, code, ip, userAgent string) (*SSOResult, error) {
 	fail := func(why string, err error) (*SSOResult, error) {
 		slog.Warn("sso sign-in refused", "why", why, "err", err)
 		return nil, errSSOFailed
 	}
-	if state == "" || code == "" || len(state) > 200 || len(code) > 4000 {
-		return fail("missing state or code", nil)
+	if state == "" || stateCookie == "" || code == "" || len(state) > 200 || len(stateCookie) > 128 || len(code) > 4000 {
+		return fail("missing state, cookie or code", nil)
 	}
 	if err := s.ssoThrottle(ctx, ip); err != nil {
 		return nil, err
+	}
+	if subtle.ConstantTimeCompare([]byte(stateCookie), []byte(s.SSOStateCookie(state))) != 1 {
+		return fail("state cookie mismatch", nil)
 	}
 	sh := sha256.Sum256([]byte(state))
 	var providerID, nonce string
@@ -293,11 +304,13 @@ func (s *Service) FinishSSO(ctx context.Context, state, code, ip, userAgent stri
 	if err != nil {
 		return fail("id token", err)
 	}
-	at := strings.LastIndexByte(claims.Email, '@')
-	if at < 1 {
+	email, ok := NormalizeEmail(claims.Email)
+	if !ok {
 		return fail("email shape", nil)
 	}
-	domain := claims.Email[at+1:]
+	claims.Email = email
+	at := strings.LastIndexByte(email, '@')
+	domain := email[at+1:]
 	domainOK := len(domains) == 0
 	for _, d := range domains {
 		domainOK = domainOK || d == domain
@@ -305,7 +318,7 @@ func (s *Service) FinishSSO(ctx context.Context, state, code, ip, userAgent stri
 	if !domainOK {
 		return fail("email domain not allowed", nil)
 	}
-	userID, err := s.ssoUser(ctx, providerID, claims, autoCreate && len(domains) > 0)
+	userID, err := s.ssoUser(ctx, providerID, claims, autoCreate && len(domains) > 0, len(domains) > 0)
 	if err != nil {
 		return fail("user", err)
 	}
@@ -336,10 +349,12 @@ func (s *Service) FinishSSO(ctx context.Context, state, code, ip, userAgent stri
 
 // ssoUser finds the account of a verified identity: by the provider's
 // subject first, then by email (linking the subject), else creates one when
-// the provider allows it. Disabled accounts never sign in.
-func (s *Service) ssoUser(ctx context.Context, providerID string, cl *oidc.Claims, create bool) (string, error) {
+// the provider allows it. Disabled accounts never sign in, and an
+// installation operator is only auto-linked when the provider restricts
+// allowed_domains.
+func (s *Service) ssoUser(ctx context.Context, providerID string, cl *oidc.Claims, create, allowOperatorAutoLink bool) (string, error) {
 	var id string
-	var disabled bool
+	var disabled, operator bool
 	var role string
 	err := s.Pool.QueryRow(ctx, `SELECT u.id::text, u.disabled, u.role FROM sso_identities i JOIN users u ON u.id=i.user_id WHERE i.provider_id=$1 AND i.subject=$2`,
 		providerID, cl.Subject).Scan(&id, &disabled, &role)
@@ -352,11 +367,14 @@ func (s *Service) ssoUser(ctx context.Context, providerID string, cl *oidc.Claim
 	if !errors.Is(err, db.ErrNoRows) {
 		return "", err
 	}
-	err = s.Pool.QueryRow(ctx, `SELECT id::text, disabled, role FROM users WHERE email=$1`, cl.Email).Scan(&id, &disabled, &role)
+	err = s.Pool.QueryRow(ctx, `SELECT id::text, disabled, role, installation_operator FROM users WHERE email=$1`, cl.Email).Scan(&id, &disabled, &role, &operator)
 	switch {
 	case err == nil:
 		if disabled || role != RoleAdmin {
 			return "", errors.New("account disabled")
+		}
+		if operator && !allowOperatorAutoLink {
+			return "", errors.New("operator account cannot auto-link without allowed_domains")
 		}
 	case errors.Is(err, db.ErrNoRows):
 		if !create {

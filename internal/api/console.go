@@ -27,11 +27,15 @@ func (s *Server) sessionTTL() time.Duration {
 	return s.SessionTTL
 }
 
+func (s *Server) consolePasswordKey() []byte {
+	return s.Svc.Box.MAC("console-password", []byte(s.ConsolePassword))
+}
+
 func (s *Server) passwordOK(given string) bool {
 	if !s.consoleOn() {
 		return false
 	}
-	want := s.Svc.Box.MAC("console-password", []byte(s.ConsolePassword))
+	want := s.consolePasswordKey()
 	got := s.Svc.Box.MAC("console-password", []byte(given))
 	return hmac.Equal(want, got)
 }
@@ -43,9 +47,55 @@ func (s *Server) issueSession() (string, time.Time, error) {
 		return "", time.Time{}, err
 	}
 	expStr := strconv.FormatInt(exp.Unix(), 10)
-	mac := s.Svc.Box.MAC("console-session", []byte(expStr), nonce)
+	// Bind session tokens to the configured password so rotating CONSOLE_PASSWORD
+	// invalidates all existing console sessions immediately.
+	mac := s.Svc.Box.MAC("console-session", []byte(expStr), nonce, s.consolePasswordKey())
 	token := expStr + "." + hex.EncodeToString(nonce) + "." + hex.EncodeToString(mac)
 	return token, exp, nil
+}
+
+func (s *Server) revokeConsoleToken(tok string) {
+	parts := strings.Split(tok, ".")
+	if len(parts) != 3 {
+		return
+	}
+	expUnix, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil {
+		return
+	}
+	exp := time.Unix(expUnix, 0)
+	now := time.Now()
+	if now.After(exp) {
+		return
+	}
+	s.consoleMu.Lock()
+	defer s.consoleMu.Unlock()
+	if s.revokedConsole == nil {
+		s.revokedConsole = map[string]time.Time{}
+	}
+	for k, t := range s.revokedConsole {
+		if now.After(t) {
+			delete(s.revokedConsole, k)
+		}
+	}
+	s.revokedConsole[parts[1]] = exp
+}
+
+func (s *Server) isConsoleRevoked(nonceHex string) bool {
+	s.consoleMu.Lock()
+	defer s.consoleMu.Unlock()
+	if s.revokedConsole == nil {
+		return false
+	}
+	exp, ok := s.revokedConsole[nonceHex]
+	if !ok {
+		return false
+	}
+	if time.Now().After(exp) {
+		delete(s.revokedConsole, nonceHex)
+		return false
+	}
+	return true
 }
 
 func (s *Server) validSession(tok string) bool {
@@ -68,19 +118,21 @@ func (s *Server) validSession(tok string) bool {
 	if err != nil {
 		return false
 	}
-	expect := s.Svc.Box.MAC("console-session", []byte(parts[0]), nonce)
-	return hmac.Equal(expect, mac)
+	expect := s.Svc.Box.MAC("console-session", []byte(parts[0]), nonce, s.consolePasswordKey())
+	if !hmac.Equal(expect, mac) {
+		return false
+	}
+	return !s.isConsoleRevoked(parts[1])
 }
 
 func (s *Server) setSessionCookie(c fiber.Ctx, token string, exp time.Time) {
-	secure := c.Scheme() == "https" || strings.EqualFold(c.Get("X-Forwarded-Proto"), "https")
 	setCookie(c, &http.Cookie{
 		Name:     consoleCookie,
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
-		Secure:   secure,
+		Secure:   !s.InsecureCookies,
 		Expires:  exp,
 		MaxAge:   int(s.sessionTTL().Seconds()),
 	})
@@ -93,6 +145,7 @@ func (s *Server) clearSessionCookie(c fiber.Ctx) {
 		Path:     "/",
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
+		Secure:   !s.InsecureCookies,
 		MaxAge:   -1,
 		Expires:  time.Unix(0, 0),
 	})
@@ -115,6 +168,10 @@ func (s *Server) consoleLogin(c fiber.Ctx) error {
 	if !s.consoleOn() {
 		return notFound(c)
 	}
+	ip := s.clientIP(c)
+	if err := s.Svc.ConsoleThrottle(reqCtx(c), ip); err != nil {
+		return writeErr(c, err)
+	}
 	if len(c.Body()) > 1024 {
 		return writeErr(c, &service.Error{Status: 422, Code: "invalid_request"})
 	}
@@ -132,12 +189,17 @@ func (s *Server) consoleLogin(c fiber.Ctx) error {
 		return writeErr(c, &service.Error{Status: 500, Code: "internal_error"})
 	}
 	s.setSessionCookie(c, token, exp)
+	_ = s.Svc.Audit(reqCtx(c), service.Actor{Name: "console"}, "console.login", "console", "", map[string]any{"ip": ip})
 	return writeJSON(c, 200, map[string]bool{"ok": true})
 }
 
 func (s *Server) consoleLogout(c fiber.Ctx) error {
 	if !s.consoleOn() {
 		return notFound(c)
+	}
+	if tok, err := cookieVal(c, consoleCookie); err == nil && s.validSession(tok) {
+		s.revokeConsoleToken(tok)
+		_ = s.Svc.Audit(reqCtx(c), service.Actor{Name: "console"}, "console.logout", "console", "", map[string]any{"ip": s.clientIP(c)})
 	}
 	s.clearSessionCookie(c)
 	return writeJSON(c, 200, map[string]bool{"ok": true})

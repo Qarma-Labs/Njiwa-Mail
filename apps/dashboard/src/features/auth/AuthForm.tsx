@@ -31,7 +31,7 @@ export function AuthForm({ mode }: { mode: string }) {
   const [params] = useSearchParams();
   const forgot = mode === "forgot-password",
     reset = mode === "reset-password";
-  const ssoPending = mode === "login" ? params.get("sso_pending") || "" : "";
+  const ssoPending = mode === "login" && params.get("sso_mfa") === "1";
   const ssoError = mode === "login" ? params.get("sso_error") || "" : "";
   useEffect(() => {
     if (mode !== "login") return;
@@ -49,7 +49,7 @@ export function AuthForm({ mode }: { mode: string }) {
     setFeedback("");
     setBusy(true);
     try {
-      await admin.ssoComplete(ssoPending, code);
+      await admin.ssoComplete(code);
       await refresh();
       navigate("/app", { replace: true });
     } catch (err) {

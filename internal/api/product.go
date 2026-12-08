@@ -208,7 +208,11 @@ func (s *Server) productRoutes(app *fiber.App) {
 		if err := decode(c, &in); err != nil {
 			return writeErr(c, err)
 		}
-		_ = svc.RequestPasswordReset(reqCtx(c), in.Email)
+		if err := svc.RequestPasswordResetFrom(reqCtx(c), in.Email, s.clientIP(c)); err != nil {
+			if e, ok := service.IsError(err); ok && e.Status == 429 {
+				return writeErr(c, err)
+			}
+		}
 		return writeJSON(c, 200, map[string]bool{"ok": true})
 	})
 	app.Post("/admin/v1/auth/reset", func(c fiber.Ctx) error {
@@ -218,7 +222,7 @@ func (s *Server) productRoutes(app *fiber.App) {
 		if err := decode(c, &in); err != nil {
 			return writeErr(c, err)
 		}
-		if err := svc.ResetPassword(reqCtx(c), in.Token, in.Password); err != nil {
+		if err := svc.ResetPasswordFrom(reqCtx(c), in.Token, in.Password, s.clientIP(c)); err != nil {
 			return writeErr(c, err)
 		}
 		return writeJSON(c, 200, map[string]bool{"ok": true})

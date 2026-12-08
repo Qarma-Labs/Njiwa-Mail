@@ -60,6 +60,9 @@ type Config struct {
 	// Admin API.
 	AdminSessionTTL time.Duration
 	TrustProxy      bool
+	// TrustedProxies (TRUSTED_PROXIES, comma-separated CIDRs/IPs) restricts which
+	// reverse-proxy peers may supply X-Forwarded-For when TRUST_PROXY is true.
+	TrustedProxies  []netip.Prefix
 	InsecureCookies bool
 	PublicURL       string
 	// Cloudflare OAuth client (optional; enables "Sign in with Cloudflare" for DNS setup).
@@ -390,6 +393,9 @@ func Load() (*Config, error) {
 	}
 	if c.TrustProxy, err = boolVar("TRUST_PROXY"); err != nil {
 		return nil, err
+	}
+	if c.TrustedProxies, err = netguard.ParseNetworks(commaList(get("TRUSTED_PROXIES", ""))); err != nil {
+		return nil, fmt.Errorf("TRUSTED_PROXIES: %w", err)
 	}
 	if c.FormsEnabled, err = boolVar("FORMS_ENABLED"); err != nil {
 		return nil, err

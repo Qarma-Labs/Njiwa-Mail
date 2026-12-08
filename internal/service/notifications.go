@@ -125,15 +125,69 @@ ORDER BY n.created_at DESC LIMIT 100`, u.ID, u.Operator)
 	if err != nil {
 		return nil, err
 	}
+	var allowedProjects map[string]bool
+	if !u.Operator {
+		rows, err := s.Pool.Query(ctx, `SELECT project_id::text FROM project_members WHERE user_id=$1`, u.ID)
+		if err != nil {
+			return nil, unavailable("notifications_projects", err)
+		}
+		allowedProjects = map[string]bool{}
+		for rows.Next() {
+			var pid string
+			if err := rows.Scan(&pid); err != nil {
+				rows.Close()
+				return nil, unavailable("notifications_projects", err)
+			}
+			allowedProjects[pid] = true
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, unavailable("notifications_projects", err)
+		}
+	}
 	unread := 0
 	for _, it := range items {
 		delete(it, "dismissed_at")
+		if !u.Operator && it["kind"] == "daily_report" {
+			it["data"] = scopeDailyReportData(it["data"], allowedProjects)
+		}
 		it["read"] = it["read_at"] != nil
 		if it["read_at"] == nil {
 			unread++
 		}
 	}
 	return map[string]any{"items": items, "unread": unread}, nil
+}
+
+// scopeDailyReportData removes installation-wide alerts and restricts a daily
+// report's project list and totals to projects the non-operator belongs to.
+func scopeDailyReportData(raw any, allowed map[string]bool) any {
+	m, ok := raw.(map[string]any)
+	if !ok {
+		return raw
+	}
+	out := map[string]any{"day": m["day"]}
+	totals := map[string]int64{}
+	filtered := []map[string]any{}
+	if projs, ok := m["projects"].([]any); ok {
+		for _, p := range projs {
+			pm, ok := p.(map[string]any)
+			if !ok {
+				continue
+			}
+			pid, _ := pm["project_id"].(string)
+			if !allowed[pid] {
+				continue
+			}
+			filtered = append(filtered, pm)
+			for _, k := range []string{"messages", "submitted", "failed", "unknown", "hard_bounces", "complaints", "inbound"} {
+				totals[k] += int64(toF(pm[k]))
+			}
+		}
+	}
+	out["totals"] = totals
+	out["projects"] = filtered
+	return out
 }
 
 // MarkNotification records "read" or "dismiss" for one item and this user only.

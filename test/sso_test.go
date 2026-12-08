@@ -73,6 +73,16 @@ func (p *fakeIdP) sign(k *rsa.PrivateKey, kid string, claims map[string]any) str
 	return head + "." + body + "." + base64.RawURLEncoding.EncodeToString(sig)
 }
 
+func findCookie(r resp, name string) (pair, raw string) {
+	prefix := name + "="
+	for _, sc := range r.Hdr.Values("Set-Cookie") {
+		if strings.HasPrefix(sc, prefix) {
+			return strings.SplitN(sc, ";", 2)[0], sc
+		}
+	}
+	return "", ""
+}
+
 // signIn runs one sign-in through the app: start, the provider's answer for
 // the given claims (a function of the request's nonce), then the callback.
 func (e *env) signIn(p *fakeIdP, providerID string, claims func(nonce string) map[string]any) resp {
@@ -80,6 +90,10 @@ func (e *env) signIn(p *fakeIdP, providerID string, claims func(nonce string) ma
 	start := e.raw("GET", "/admin/v1/auth/sso/"+providerID+"/start", nil, nil)
 	if start.Code != 302 {
 		e.t.Fatalf("start: %d %s", start.Code, start.Raw)
+	}
+	stateCookie, stateRaw := findCookie(start, "dm_sso_state")
+	if stateCookie == "" || !strings.Contains(stateRaw, "HttpOnly") {
+		e.t.Fatalf("start missing HttpOnly state cookie: %v", start.Hdr.Values("Set-Cookie"))
 	}
 	loc, err := url.Parse(start.Hdr.Get("Location"))
 	if err != nil || !strings.HasPrefix(loc.String(), p.srv.URL+"/authorize") {
@@ -93,7 +107,7 @@ func (e *env) signIn(p *fakeIdP, providerID string, claims func(nonce string) ma
 	p.challenge = q.Get("code_challenge")
 	p.claims = claims(q.Get("nonce"))
 	p.mu.Unlock()
-	return e.raw("GET", "/admin/v1/auth/sso/callback?state="+url.QueryEscape(q.Get("state"))+"&code=good-code", nil, nil)
+	return e.raw("GET", "/admin/v1/auth/sso/callback?state="+url.QueryEscape(q.Get("state"))+"&code=good-code", map[string]string{"Cookie": stateCookie}, nil)
 }
 
 func idClaims(p *fakeIdP, clientID, nonce, sub, email string) map[string]any {
@@ -139,10 +153,10 @@ func TestSSOSignIn(t *testing.T) {
 
 	// An existing account signs in by its verified email; the subject is linked.
 	r := e.signIn(idp, pid, good("sub-dev", "dev@njiwa.co.tz"))
-	if r.Code != 302 || r.Hdr.Get("Location") != "/" || !strings.Contains(r.Hdr.Get("Set-Cookie"), "HttpOnly") {
+	cookie, cookieRaw := findCookie(r, "dm_admin")
+	if r.Code != 302 || r.Hdr.Get("Location") != "/" || cookie == "" || !strings.Contains(cookieRaw, "HttpOnly") {
 		t.Fatalf("sign-in: %d %v", r.Code, r.Hdr)
 	}
-	cookie := strings.SplitN(r.Hdr.Get("Set-Cookie"), ";", 2)[0]
 	if me := e.raw("GET", "/admin/v1/auth/me", map[string]string{"Cookie": cookie}, nil); me.Code != 200 || str(me.JSON, "email") != "dev@njiwa.co.tz" || me.JSON["installation_operator"] != false {
 		t.Fatalf("session: %d %s", me.Code, me.Raw)
 	}
@@ -151,8 +165,9 @@ func TestSSOSignIn(t *testing.T) {
 	if r := e.signIn(idp, pid, good("sub-dev", "dev@njiwa.co.tz")); r.Hdr.Get("Location") != "/" {
 		t.Fatalf("second sign-in: %v", r.Hdr)
 	}
-	if r := e.signIn(idp, pid, good("sub-dev", "op@njiwa.co.tz")); r.Hdr.Get("Location") != "/" ||
-		str(e.raw("GET", "/admin/v1/auth/me", map[string]string{"Cookie": strings.SplitN(r.Hdr.Get("Set-Cookie"), ";", 2)[0]}, nil).JSON, "email") != "dev@njiwa.co.tz" {
+	if r := e.signIn(idp, pid, good("sub-dev", "op@njiwa.co.tz")); r.Hdr.Get("Location") != "/" {
+		t.Fatal("a linked subject must keep its own account")
+	} else if c, _ := findCookie(r, "dm_admin"); str(e.raw("GET", "/admin/v1/auth/me", map[string]string{"Cookie": c}, nil).JSON, "email") != "dev@njiwa.co.tz" {
 		t.Fatal("a linked subject must keep its own account")
 	}
 	// Not allowed: an unknown email while creation is off, another domain, an unverified email.
@@ -234,47 +249,61 @@ func TestSSOCreationMFAAndRefusals(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM audit_log WHERE action='auth.login' AND details->>'method'='sso'`); n != 1 {
 		t.Fatalf("login audit: %d", n)
 	}
-	// A state is used once.
+	// A state is bound to the initiating browser's cookie (login CSRF defence) and used once.
 	start := e.raw("GET", "/admin/v1/auth/sso/"+pid+"/start", nil, nil)
+	stateCookie, _ := findCookie(start, "dm_sso_state")
 	loc, _ := url.Parse(start.Hdr.Get("Location"))
 	idp.mu.Lock()
 	idp.challenge = loc.Query().Get("code_challenge")
 	idp.claims = idClaims(idp, "njiwa", loc.Query().Get("nonce"), "sub-new", "new.person@njiwa.co.tz")
 	idp.mu.Unlock()
 	cb := "/admin/v1/auth/sso/callback?state=" + url.QueryEscape(loc.Query().Get("state")) + "&code=good-code"
-	if r := e.raw("GET", cb, nil, nil); r.Hdr.Get("Location") != "/" {
+	// Callback without or with a mismatched state cookie fails AND does not consume the legitimate state.
+	if r := e.raw("GET", cb, nil, nil); r.Hdr.Get("Location") != "/login?sso_error=sso_failed" {
+		t.Fatalf("callback without state cookie: %v", r.Hdr)
+	}
+	if r := e.raw("GET", cb, map[string]string{"Cookie": "dm_sso_state=wrong"}, nil); r.Hdr.Get("Location") != "/login?sso_error=sso_failed" {
+		t.Fatalf("callback with wrong state cookie: %v", r.Hdr)
+	}
+	if r := e.raw("GET", cb, map[string]string{"Cookie": stateCookie}, nil); r.Hdr.Get("Location") != "/" {
 		t.Fatalf("first use: %v", r.Hdr)
 	}
-	if r := e.raw("GET", cb, nil, nil); r.Hdr.Get("Location") != "/login?sso_error=sso_failed" {
+	if r := e.raw("GET", cb, map[string]string{"Cookie": stateCookie}, nil); r.Hdr.Get("Location") != "/login?sso_error=sso_failed" {
 		t.Fatalf("second use of a state: %v", r.Hdr)
 	}
-	// An account with an authenticator: the provider is not enough.
+	// An account with an authenticator: the provider is not enough, and the pending token
+	// travels in an HttpOnly SameSite=Strict cookie rather than the redirect URL.
 	mfa := e.user("mfa@njiwa.co.tz", "admin")
 	secret, _ := e.enrol(mfa)
 	r = e.signIn(idp, pid, good("sub-mfa", "mfa@njiwa.co.tz"))
 	loc2, err := url.Parse(r.Hdr.Get("Location"))
-	if err != nil || loc2.Path != "/login" || loc2.Query().Get("sso_pending") == "" || r.Hdr.Get("Set-Cookie") != "" {
+	pendingCookie, pendingRaw := findCookie(r, "dm_sso_pending")
+	adminCookie, _ := findCookie(r, "dm_admin")
+	if err != nil || loc2.Path != "/login" || loc2.Query().Get("sso_mfa") != "1" || loc2.Query().Get("sso_pending") != "" ||
+		adminCookie != "" || pendingCookie == "" || !strings.Contains(pendingRaw, "HttpOnly") || !strings.Contains(pendingRaw, "SameSite=Strict") {
 		t.Fatalf("pending: %d %v", r.Code, r.Hdr)
 	}
-	pending := loc2.Query().Get("sso_pending")
-	if c := e.raw("POST", "/admin/v1/auth/sso/complete", nil, map[string]any{"pending": pending, "code": "000000"}); c.Code != 401 {
+	if c := e.raw("POST", "/admin/v1/auth/sso/complete", map[string]string{"Cookie": pendingCookie}, map[string]any{"code": "000000"}); c.Code != 401 {
 		t.Fatalf("wrong code: %d %s", c.Code, c.Raw)
 	}
-	c := e.raw("POST", "/admin/v1/auth/sso/complete", nil, map[string]any{"pending": pending, "code": totpCode(t, secret, 1)})
-	if c.Code != 200 || str(c.JSON, "email") != "mfa@njiwa.co.tz" || !strings.Contains(c.Hdr.Get("Set-Cookie"), "HttpOnly") {
-		t.Fatalf("right code: %d %s", c.Code, c.Raw)
+	c := e.raw("POST", "/admin/v1/auth/sso/complete", map[string]string{"Cookie": pendingCookie}, map[string]any{"code": totpCode(t, secret, 1)})
+	cAdmin, cAdminRaw := findCookie(c, "dm_admin")
+	if c.Code != 200 || str(c.JSON, "email") != "mfa@njiwa.co.tz" || cAdmin == "" || !strings.Contains(cAdminRaw, "HttpOnly") {
+		t.Fatalf("right code: %d %s %v", c.Code, c.Raw, c.Hdr)
 	}
-	if c := e.raw("POST", "/admin/v1/auth/sso/complete", nil, map[string]any{"pending": pending, "code": totpCode(t, secret, 1)}); c.Code != 401 {
+	if c := e.raw("POST", "/admin/v1/auth/sso/complete", map[string]string{"Cookie": pendingCookie}, map[string]any{"code": totpCode(t, secret, 1)}); c.Code != 401 {
 		t.Fatalf("pending used twice: %d", c.Code)
 	}
 	// Five wrong codes end a pending sign-in, even if the sixth is right.
 	r = e.signIn(idp, pid, good("sub-mfa", "mfa@njiwa.co.tz"))
-	l3, _ := url.Parse(r.Hdr.Get("Location"))
-	p3 := l3.Query().Get("sso_pending")
-	for i := 0; i < 5; i++ {
-		e.raw("POST", "/admin/v1/auth/sso/complete", nil, map[string]any{"pending": p3, "code": "000000"})
+	p3, _ := findCookie(r, "dm_sso_pending")
+	if p3 == "" {
+		t.Fatalf("missing pending cookie: %v", r.Hdr)
 	}
-	if c := e.raw("POST", "/admin/v1/auth/sso/complete", nil, map[string]any{"pending": p3, "code": totpCode(t, secret, 1)}); c.Code != 401 {
+	for i := 0; i < 5; i++ {
+		e.raw("POST", "/admin/v1/auth/sso/complete", map[string]string{"Cookie": p3}, map[string]any{"code": "000000"})
+	}
+	if c := e.raw("POST", "/admin/v1/auth/sso/complete", map[string]string{"Cookie": p3}, map[string]any{"code": totpCode(t, secret, 1)}); c.Code != 401 {
 		t.Fatalf("pending after five wrong codes: %d", c.Code)
 	}
 	// A disabled account is refused; a wrong client secret at the provider fails.
@@ -321,4 +350,38 @@ func TestSSOGuardsInternalAddresses(t *testing.T) {
 	}
 	e.svc.Opts.SSOAllowedNetworks = loopbackNets()
 	e.admOK(op, "POST", "/admin/v1/sso-providers", body)
+}
+
+// A provider with no allowed_domains restriction cannot auto-link an installation
+// operator by email alone (preventing takeover via an unrestricted/public IdP),
+// while non-operators can still link by email and operators can link when
+// allowed_domains restricts the provider to the organization's domain.
+func TestSSOOperatorAutoLinkRequiresAllowedDomains(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	e.svc.Opts.PublicURL = "http://localhost:3000"
+	e.svc.Opts.SSOAllowedNetworks = loopbackNets()
+	op := e.user("op@njiwa.co.tz", "admin")
+	_, err := e.svc.CreateUserWith(ctx, "dev@njiwa.co.tz", adminPass, "admin", false)
+	e.must(err)
+	idp := newFakeIdP(t)
+	pid := str(e.admOK(op, "POST", "/admin/v1/sso-providers", map[string]any{
+		"name": "OpenIdP", "issuer": idp.srv.URL, "client_id": "njiwa", "client_secret": idp.secret,
+	}).JSON, "id")
+	good := func(sub, email string) func(string) map[string]any {
+		return func(n string) map[string]any { return idClaims(idp, "njiwa", n, sub, email) }
+	}
+	if r := e.signIn(idp, pid, good("sub-op", "op@njiwa.co.tz")); r.Hdr.Get("Location") != "/login?sso_error=sso_failed" {
+		t.Fatalf("operator auto-linked without allowed_domains: %v", r.Hdr)
+	}
+	if r := e.signIn(idp, pid, good("sub-dev", "dev@njiwa.co.tz")); r.Hdr.Get("Location") != "/" {
+		t.Fatalf("non-operator link failed: %v", r.Hdr)
+	}
+	// Once allowed_domains is configured, the operator may link.
+	e.admOK(op, "PUT", "/admin/v1/sso-providers/"+pid, map[string]any{
+		"name": "OpenIdP", "issuer": idp.srv.URL, "client_id": "njiwa", "allowed_domains": []string{"njiwa.co.tz"},
+	})
+	if r := e.signIn(idp, pid, good("sub-op", "OP@NJIWA.CO.TZ")); r.Hdr.Get("Location") != "/" {
+		t.Fatalf("operator link with allowed_domains failed: %v", r.Hdr)
+	}
 }

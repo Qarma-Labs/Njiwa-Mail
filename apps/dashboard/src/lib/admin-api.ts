@@ -86,10 +86,10 @@ export const admin = {
   me: () => adminRequest<AdminUser>("/auth/me"),
   ssoProviders: () =>
     adminRequest<{ items: { id: string; name: string }[] }>("/auth/sso/providers"),
-  ssoComplete: (pending: string, code: string) =>
+  ssoComplete: (code: string) =>
     adminRequest<AdminUser>("/auth/sso/complete", {
       method: "POST",
-      body: JSON.stringify({ pending, code }),
+      body: JSON.stringify({ code }),
     }),
   logout: () => adminRequest<{ ok: boolean }>("/auth/logout", { method: "POST" }),
   forgot: (email: string) =>

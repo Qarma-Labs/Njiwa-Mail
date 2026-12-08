@@ -133,3 +133,71 @@ func TestConsoleIsMetadataOnly(t *testing.T) {
 		t.Fatalf("overview: %d %s", overview.Code, overview.Body.String())
 	}
 }
+
+func TestConsoleAuthHardening(t *testing.T) {
+	e := setup(t)
+	srv := &api.Server{
+		Svc:             e.svc,
+		MaxBodyBytes:    32 * 1024,
+		ConsolePassword: "correct-horse-1",
+		SMTPConfigured:  true,
+		InsecureCookies: false,
+	}
+	h := srv.App()
+
+	// Secure cookie flag follows !InsecureCookies and ignores spoofed X-Forwarded-Proto.
+	ok := consoleDo(h, http.MethodPost, "/console/login", "", map[string]string{"password": "correct-horse-1"})
+	if ok.Code != http.StatusOK {
+		t.Fatalf("login: %d %s", ok.Code, ok.Body.String())
+	}
+	res := ok.Result()
+	defer res.Body.Close()
+	var dmCookie *http.Cookie
+	for _, c := range res.Cookies() {
+		if c.Name == "dm_session" {
+			dmCookie = c
+		}
+	}
+	if dmCookie == nil || !dmCookie.HttpOnly || !dmCookie.Secure {
+		t.Fatalf("expected HttpOnly+Secure cookie: %+v", dmCookie)
+	}
+	cookie := "dm_session=" + dmCookie.Value
+
+	// Audit log records console.login.
+	if n := e.count(`SELECT count(*) FROM audit_log WHERE action='console.login'`); n != 1 {
+		t.Fatalf("expected console.login audit row, got %d", n)
+	}
+
+	// Logout revokes the token server-side so replaying it fails.
+	out := consoleDo(h, http.MethodPost, "/console/logout", cookie, nil)
+	if out.Code != http.StatusOK {
+		t.Fatalf("logout: %d %s", out.Code, out.Body.String())
+	}
+	if n := e.count(`SELECT count(*) FROM audit_log WHERE action='console.logout'`); n != 1 {
+		t.Fatalf("expected console.logout audit row, got %d", n)
+	}
+	if r := consoleDo(h, http.MethodGet, "/console/overview", cookie, nil); r.Code != http.StatusUnauthorized {
+		t.Fatalf("replayed logged-out cookie accepted: %d", r.Code)
+	}
+
+	// Rotating CONSOLE_PASSWORD invalidates previously issued tokens.
+	ok2 := consoleDo(h, http.MethodPost, "/console/login", "", map[string]string{"password": "correct-horse-1"})
+	cookie2 := sessionCookie(t, ok2)
+	srv.ConsolePassword = "rotated-horse-2"
+	if r := consoleDo(h, http.MethodGet, "/console/overview", cookie2, nil); r.Code != http.StatusUnauthorized {
+		t.Fatalf("pre-rotation cookie accepted after password change: %d", r.Code)
+	}
+
+	// Brute-force login attempts are throttled (429).
+	throttled := false
+	for i := 0; i < 15; i++ {
+		w := consoleDo(h, http.MethodPost, "/console/login", "", map[string]string{"password": "wrong"})
+		if w.Code == http.StatusTooManyRequests {
+			throttled = true
+			break
+		}
+	}
+	if !throttled {
+		t.Fatal("console login was not rate-limited")
+	}
+}

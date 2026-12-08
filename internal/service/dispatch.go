@@ -404,6 +404,15 @@ func (s *Service) RunRetention(ctx context.Context) (RetentionResult, error) {
 	if err := run(&r.Sessions, `DELETE FROM sessions WHERE expires_at < now()`); err != nil {
 		return r, err
 	}
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM password_resets WHERE expires_at < now()`); err != nil {
+		return r, err
+	}
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM sso_states WHERE expires_at < now()`); err != nil {
+		return r, err
+	}
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM sso_pending WHERE expires_at < now()`); err != nil {
+		return r, err
+	}
 	if err := run(&r.Deliveries, `DELETE FROM webhook_deliveries WHERE state IN ('succeeded','dead')
         AND created_at < now() - make_interval(secs => $1::float8)`, meta); err != nil {
 		return r, err

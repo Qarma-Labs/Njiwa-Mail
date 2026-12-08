@@ -57,3 +57,16 @@ func TestAttachmentStoreSettings(t *testing.T) {
 		t.Fatal("a bad boolean was accepted")
 	}
 }
+
+func TestTrustedProxiesSetting(t *testing.T) {
+	baseEnv(t)
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.0/8, 127.0.0.1")
+	c, err := Load()
+	if err != nil || len(c.TrustedProxies) != 2 {
+		t.Fatalf("trusted proxies: %+v %v", c, err)
+	}
+	t.Setenv("TRUSTED_PROXIES", "not-a-cidr")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "TRUSTED_PROXIES") {
+		t.Fatalf("bad trusted proxies: %v", err)
+	}
+}

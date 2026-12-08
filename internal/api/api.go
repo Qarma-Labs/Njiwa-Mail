@@ -11,6 +11,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"strconv"
 	"strings"
@@ -34,9 +35,14 @@ type Server struct {
 	SMTPRootCAs     *x509.CertPool     // optional private CA trust; nil uses system roots; verification is always enabled
 
 	// Admin API (/admin/v1).
-	TrustProxy      bool   // take the client IP from X-Forwarded-For (set by our own reverse proxy)
-	InsecureCookies bool   // local HTTP development only: drop the Secure cookie attribute
-	MetricsToken    string // bearer token for /metrics; empty disables the endpoint
+	TrustProxy      bool           // take the client IP from X-Forwarded-For (set by our own reverse proxy)
+	TrustedProxies  []netip.Prefix // optional CIDRs/IPs trusted to supply X-Forwarded-For when TrustProxy is true
+	InsecureCookies bool           // local HTTP development only: drop the Secure cookie attribute
+	MetricsToken    string         // bearer token for /metrics; empty disables the endpoint
+
+	// Revoked legacy console session nonces (until their expiry).
+	consoleMu      sync.Mutex
+	revokedConsole map[string]time.Time
 	// StreamMax ends a live event stream (the browser reconnects with
 	// Last-Event-ID); 0 means 25 minutes. StreamPoll is how often it looks
 	// for new events; 0 means 2 seconds.
@@ -286,18 +292,58 @@ func (s *Server) ready(c fiber.Ctx) error {
 	return writeJSON(c, 200, map[string]string{"status": "ready"})
 }
 
-func (s *Server) clientIP(c fiber.Ctx) string {
-	if s.TrustProxy {
-		if xf := strings.TrimSpace(strings.Split(c.Get("X-Forwarded-For"), ",")[0]); net.ParseIP(xf) != nil {
-			return xf
+func (s *Server) isTrustedProxy(addr netip.Addr) bool {
+	addr = addr.Unmap()
+	for _, p := range s.TrustedProxies {
+		if p.Contains(addr) {
+			return true
 		}
 	}
+	return false
+}
+
+func (s *Server) clientIP(c fiber.Ctx) string {
 	addr := c.RequestCtx().RemoteAddr().String()
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return addr
+	peer := addr
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		peer = host
 	}
-	return host
+	if !s.TrustProxy && len(s.TrustedProxies) == 0 {
+		return peer
+	}
+	if len(s.TrustedProxies) > 0 {
+		pa, err := netip.ParseAddr(peer)
+		if err != nil || !s.isTrustedProxy(pa) {
+			return peer
+		}
+	}
+	xff := c.Get("X-Forwarded-For")
+	if xff == "" {
+		return peer
+	}
+	parts := strings.Split(xff, ",")
+	// Walk from right to left so client-prepended entries cannot spoof the address.
+	// Reverse proxies append the peer IP on the right.
+	var lastValid netip.Addr
+	haveValid := false
+	for i := len(parts) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(strings.TrimSpace(parts[i]))
+		if err != nil {
+			if haveValid {
+				return lastValid.String()
+			}
+			return peer
+		}
+		a = a.Unmap()
+		lastValid, haveValid = a, true
+		if len(s.TrustedProxies) == 0 || !s.isTrustedProxy(a) {
+			return a.String()
+		}
+	}
+	if haveValid {
+		return lastValid.String()
+	}
+	return peer
 }
 
 func forbidden() error { return &service.Error{Status: 403, Code: "forbidden"} }

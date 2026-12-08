@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"github.com/njiwa-tz/mail/internal/db"
 	"strings"
+	"time"
 
 	"github.com/njiwa-tz/mail/internal/secure"
 )
@@ -177,9 +178,28 @@ func (s *Service) RevokeSession(ctx context.Context, userID, id string) error {
 }
 
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) error {
+	return s.RequestPasswordResetFrom(ctx, email, "")
+}
+
+func (s *Service) RequestPasswordResetFrom(ctx context.Context, email, ip string) error {
+	if ip != "" {
+		wait, ok, err := s.hitNow(ctx, "reset:ip:"+ip, 15*time.Minute, 10)
+		if err != nil {
+			return unavailable("reset_throttle", err)
+		}
+		if !ok {
+			return &Error{Status: 429, Code: "too_many_attempts", RetryAfter: wait}
+		}
+	}
 	e, ok := NormalizeEmail(email)
 	if !ok {
 		return nil
+	}
+	acct := hex.EncodeToString(s.Box.MAC("reset-account", []byte(e)))
+	if _, ok, err := s.hitNow(ctx, "reset:acct:"+acct, 15*time.Minute, 3); err != nil {
+		return unavailable("reset_throttle", err)
+	} else if !ok {
+		return nil // stay indistinguishable from an unknown account
 	}
 	var id string
 	err := s.Pool.QueryRow(ctx, `SELECT id::text FROM users WHERE email=$1 AND NOT disabled`, e).Scan(&id)
@@ -195,51 +215,113 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) error 
 	}
 	token := base64.RawURLEncoding.EncodeToString(buf)
 	sum := sha256.Sum256([]byte(token))
-	if _, err := s.Pool.Exec(ctx, `INSERT INTO password_resets(token_hash, user_id, expires_at) VALUES ($1,$2, now() + interval '1 hour')`, sum[:], id); err != nil {
-		return unavailable("reset_store", err)
-	}
 	link := strings.TrimRight(s.Opts.PublicURL, "/") + "/reset-password?token=" + token
 	// Live only. Sandbox mail is captured and readable by every admin, so a
 	// recovery token queued there is an account takeover. No live sender means
 	// the token stays hashed and is not written into any readable body.
 	var from, name, pid, eid string
-	err = s.Pool.QueryRow(ctx, `SELECT si.email, si.display_name, e.project_id::text, e.id::text
+	senderErr := s.Pool.QueryRow(ctx, `SELECT si.email, si.display_name, e.project_id::text, e.id::text
 FROM sender_identities si
 JOIN environments e ON e.id=si.environment_id AND e.enabled
-JOIN projects p ON p.id=e.project_id AND p.enabled
-WHERE e.mode='live'
+JOIN projects p ON p.id=e.project_id AND p.enabled AND p.archived_at IS NULL
+WHERE e.mode='live' AND si.disabled_at IS NULL
 ORDER BY si.created_at
 LIMIT 1`).Scan(&from, &name, &pid, &eid)
-	if err != nil {
+	if errors.Is(senderErr, db.ErrNoRows) {
 		return nil
+	}
+	if senderErr != nil {
+		return unavailable("reset_sender", senderErr)
 	}
 	mid := secure.NewUUID()
-	body, _ := json.Marshal(Payload{From: from, FromName: name, To: e, Template: "raw", Raw: true, Confidential: true, Subject: "Password reset", Text: "Reset your Njiwa Mail password: " + link + s.organizationFooter(ctx)})
+	body, err := json.Marshal(Payload{From: from, FromName: name, To: e, Template: "raw", Raw: true, Confidential: true, Subject: "Password reset", Text: "Reset your Njiwa Mail password: " + link + s.organizationFooter(ctx)})
+	if err != nil {
+		return unavailable("reset_encode", err)
+	}
 	sealed, err := s.Box.Seal(body, []byte(mid))
 	if err != nil {
-		return nil
+		return unavailable("reset_seal", err)
 	}
-	_, err = s.Pool.Exec(ctx, `INSERT INTO messages (id, project_id, environment_id, template, template_version, state, payload_enc,
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return unavailable("reset_begin", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `DELETE FROM password_resets WHERE user_id=$1 OR expires_at <= now()`, id); err != nil {
+		return unavailable("reset_prune", err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO password_resets(token_hash, user_id, expires_at) VALUES ($1,$2, now() + interval '1 hour')`, sum[:], id); err != nil {
+		return unavailable("reset_store", err)
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO messages (id, project_id, environment_id, template, template_version, state, payload_enc,
 recipient_hash, request_hmac, idempotency_key, metadata, expires_at, locale, priority)
 VALUES ($1,$2,$3,'raw',0,'queued',$4,$5,$6,$7,'{"purpose":"password_reset"}', now() + interval '1 hour', 'en', 'high')`,
-		mid, pid, eid, sealed, s.Box.MAC("recipient", []byte(e)), s.Box.MAC("request", body), "reset-"+mid)
-	return err
+		mid, pid, eid, sealed, s.Box.MAC("recipient", []byte(e)), s.Box.MAC("request", body), "reset-"+mid); err != nil {
+		return unavailable("reset_queue", err)
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Service) ResetPassword(ctx context.Context, token, password string) error {
+	return s.ResetPasswordFrom(ctx, token, password, "")
+}
+
+func (s *Service) ResetPasswordFrom(ctx context.Context, token, password, ip string) error {
+	if ip != "" {
+		wait, ok, err := s.hitNow(ctx, "reset_complete:ip:"+ip, 15*time.Minute, 20)
+		if err != nil {
+			return unavailable("reset_throttle", err)
+		}
+		if !ok {
+			return &Error{Status: 429, Code: "too_many_attempts", RetryAfter: wait}
+		}
+	}
+	if token == "" || len(token) > 256 {
+		return newErr(400, "invalid_request")
+	}
 	if err := checkPassword(password); err != nil {
 		return err
 	}
+	hash, err := hashPasswordContext(ctx, password)
+	if err != nil {
+		return unavailable("password_hash_busy", err)
+	}
 	sum := sha256.Sum256([]byte(token))
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return unavailable("reset_begin", err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(727003)`); err != nil {
+		return unavailable("reset_lock", err)
+	}
 	var userID string
-	err := s.Pool.QueryRow(ctx, `DELETE FROM password_resets WHERE token_hash=$1 AND expires_at>now() RETURNING user_id::text`, sum[:]).Scan(&userID)
+	err = tx.QueryRow(ctx, `DELETE FROM password_resets WHERE token_hash=$1 AND expires_at>now() RETURNING user_id::text`, sum[:]).Scan(&userID)
 	if errors.Is(err, db.ErrNoRows) {
 		return newErr(400, "invalid_request")
 	}
 	if err != nil {
 		return unavailable("reset", err)
 	}
-	return s.UpdateUser(ctx, userID, nil, nil, &password)
+	var email string
+	err = tx.QueryRow(ctx, `UPDATE users SET password_hash=$2, auth_version=auth_version+1 WHERE id=$1 AND NOT disabled RETURNING email`, userID, hash).Scan(&email)
+	if errors.Is(err, db.ErrNoRows) {
+		return newErr(400, "invalid_request")
+	}
+	if err != nil {
+		return unavailable("reset_update", err)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE user_id=$1`, userID); err != nil {
+		return unavailable("session_revoke", err)
+	}
+	if err := audit(ctx, tx, Actor{UserID: userID, Name: email}, "auth.password_reset", "user", userID, map[string]any{"ip": ip}); err != nil {
+		return unavailable("audit", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return unavailable("commit", err)
+	}
+	_ = s.SealAudit(ctx)
+	return nil
 }
 
 func (s *Service) SaveAlertChannel(ctx context.Context, kind, target string) error {

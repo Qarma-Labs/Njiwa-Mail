@@ -451,6 +451,18 @@ func (s *Service) Logout(ctx context.Context, token string) error {
 	return err
 }
 
+// ConsoleThrottle limits login attempts against the legacy /console endpoint per IP.
+func (s *Service) ConsoleThrottle(ctx context.Context, ip string) error {
+	wait, ok, err := s.hitNow(ctx, "console:ip:"+ip, 15*time.Minute, s.settingInt(ctx, "login_attempts_per_account"))
+	if err != nil {
+		return unavailable("console_throttle", err)
+	}
+	if !ok {
+		return &Error{Status: 429, Code: "too_many_attempts", RetryAfter: wait}
+	}
+	return nil
+}
+
 // hitNow charges a rate-limit bucket in its own transaction.
 func (s *Service) hitNow(ctx context.Context, key string, window time.Duration, limit int) (time.Duration, bool, error) {
 	tx, err := s.Pool.Begin(ctx)

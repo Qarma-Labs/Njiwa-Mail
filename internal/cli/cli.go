@@ -440,7 +440,7 @@ func serve(ctx context.Context, cfg *config.Config, svc *service.Service) {
 		ConsolePassword: cfg.ConsolePassword, SessionTTL: cfg.ConsoleSessionTTL,
 		SMTPConfigured: cfg.SMTP.Configured(),
 		EnvSMTP:        envSMTP(cfg),
-		TrustProxy:     cfg.TrustProxy, InsecureCookies: cfg.InsecureCookies, MetricsToken: cfg.MetricsToken,
+		TrustProxy:     cfg.TrustProxy, TrustedProxies: cfg.TrustedProxies, InsecureCookies: cfg.InsecureCookies, MetricsToken: cfg.MetricsToken,
 	}
 	app := server.App()
 	if agent != nil {
