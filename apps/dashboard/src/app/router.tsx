@@ -49,7 +49,6 @@ import {
   System,
   Users,
   SingleSignOn,
-  Announcements,
   DailyReportEmail,
 } from "@/features/workspace/pages/Admin";
 import ProjectDetail from "@/features/mail/ProjectDetail";
@@ -151,7 +150,6 @@ const workspacePages: [string, ReactNode][] = [
   ["mail-host", <MailHost />],
   ["sso", <SingleSignOn />],
   ["analytics", <Analytics />],
-  ["announcements", <Announcements />],
   ["report-email", <DailyReportEmail />],
   ["alerts", <Alerts />],
   ["system", <System />],
