@@ -176,6 +176,71 @@ VALUES ($1,$2,$3,gen_random_uuid(),'ada@example.org','in@in.example','Ada <ada@e
 	}
 }
 
+// TestAgentGrokAndScopedTools verifies that Grok (xAI) targets api.x.ai,
+// scopes enable the corresponding workspace/project/operator tools while keeping
+// non-operators from enabling or using the operator scope, and DELETE /agent/messages
+// clears the thread.
+func TestAgentGrokAndScopedTools(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	op := e.user("op@njiwa.co.tz", "admin")
+	if _, err := e.svc.CreateUserWith(ctx, "padmin@njiwa.co.tz", adminPass, "admin", false); err != nil {
+		t.Fatal(err)
+	}
+	padmin := e.login("padmin@njiwa.co.tz")
+	e.provision("alpha")
+	e.provision("beta")
+	e.admOK(op, "POST", "/admin/v1/w/alpha/live/members", map[string]any{"email": "padmin@njiwa.co.tz", "role": "admin"})
+
+	// Non-operator project admin cannot enable the operator scope.
+	if r := e.adm(padmin, "PUT", "/admin/v1/w/alpha/live/agent/scopes", map[string]any{"scopes": []string{"domains", "operator"}}); r.Code != 403 || errCode(r) != "operator_required" {
+		t.Fatalf("non-operator enabled operator scope: %d %s", r.Code, r.Raw)
+	}
+	// Non-operator project admin CAN enable workspace scopes (domains, projects, messages, etc.).
+	e.admOK(padmin, "PUT", "/admin/v1/w/alpha/live/agent/scopes", map[string]any{"scopes": []string{"domains", "projects"}})
+
+	// Operator configures Grok (xAI) as the AI provider.
+	e.admOK(op, "PUT", "/admin/v1/agent/provider", map[string]any{
+		"provider": "grok", "model": "grok-3-mini", "key": "xai-test-secret-key", "input_usd": 0.3, "output_usd": 0.5,
+	})
+
+	var hitHost string
+	var toolResultSeen string
+	calls := 0
+	service.SetAgentRoundTripper(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		calls++
+		hitHost = r.URL.String()
+		raw, _ := io.ReadAll(r.Body)
+		if calls == 1 {
+			body := `{"choices":[{"message":{"content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"list_projects","arguments":"{}"}}]}}],"usage":{"prompt_tokens":10,"completion_tokens":10}}`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+		}
+		toolResultSeen = string(raw)
+		body := `{"choices":[{"message":{"content":"You have access to alpha."}}],"usage":{"prompt_tokens":20,"completion_tokens":8}}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	}))
+	t.Cleanup(func() { service.SetAgentRoundTripper(nil) })
+
+	// Scoped chat works even with no open work grants, hits api.x.ai, and list_projects
+	// returns only alpha (not beta) for padmin.
+	res := e.admOK(padmin, "POST", "/admin/v1/w/alpha/live/agent/messages", map[string]any{"text": "Which projects can I see?"})
+	if hitHost != "https://api.x.ai/v1/chat/completions" {
+		t.Fatalf("grok hit wrong endpoint: %q", hitHost)
+	}
+	if !strings.Contains(toolResultSeen, "alpha") || strings.Contains(toolResultSeen, `"beta"`) {
+		t.Fatalf("list_projects leaked unauthorized project or missed alpha: %s", toolResultSeen)
+	}
+	if !strings.Contains(res.Raw, "You have access to alpha.") {
+		t.Fatalf("expected agent reply in desk: %s", res.Raw)
+	}
+
+	// Clearing the thread starts a fresh chat.
+	cleared := e.admOK(padmin, "DELETE", "/admin/v1/w/alpha/live/agent/messages", nil)
+	if msgs, _ := cleared.JSON["messages"].([]any); len(msgs) != 0 {
+		t.Fatalf("thread not cleared: %s", cleared.Raw)
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

@@ -81,7 +81,7 @@ type AgentTurn struct {
 	CreatedAt time.Time   `json:"created_at"`
 }
 
-// AgentDesk is the page: the thread, the open grant, and what is closed.
+// AgentDesk is the page: the thread, the open grant, enabled scopes, and limits.
 type AgentDesk struct {
 	Open                   []AgentWork `json:"open"`
 	Done                   []AgentWork `json:"done"`
@@ -95,6 +95,7 @@ type AgentDesk struct {
 	KeyHint                string      `json:"key_hint,omitempty"`
 	InputMicrosPerMillion  int64       `json:"input_micros_per_million"`
 	OutputMicrosPerMillion int64       `json:"output_micros_per_million"`
+	Scopes                 []string    `json:"scopes"`
 	Closed                 []string    `json:"closed"`
 	Operator               bool        `json:"operator"`
 }
@@ -271,6 +272,10 @@ type agentContextWork struct {
 }
 
 func agentSystem(open []AgentWork) string {
+	return agentSystemWithScopes(open, nil)
+}
+
+func agentSystemWithScopes(open []AgentWork, scopes []string) string {
 	n := len(open)
 	if n > agentPromptWorks {
 		n = agentPromptWorks
@@ -283,14 +288,25 @@ func agentSystem(open []AgentWork) string {
 		})
 	}
 	raw, _ := json.Marshal(slim)
+	closed := agentClosedFor(scopes)
 	var b strings.Builder
-	b.WriteString("You are the one agent for this Live mail project. The member who is chatting stays accountable for anything you send. You can see only the open work in this message. You cannot see or change anything else. If the member names an id that is not in the open work, say it was not opened. Do not guess and do not invent a lookup. To send mail, call send_on_work with a work_id whose actions include send, and the text to send. You do not choose the recipient or the sender.\n\nOpen work:\n")
+	b.WriteString("You are the AI agent for this Live Njiwa-Mail project. The member who is chatting stays accountable for anything you send. You may use only the open work below and the scoped tools provided to you. To send mail, call send_on_work with a work_id whose actions include send, and the text to send. You do not choose the recipient or the sender.\n\nOpen work:\n")
 	b.Write(raw)
-	b.WriteString("\n\nClosed, never open these:\n")
-	for _, c := range agentClosedAreas {
-		b.WriteString("- ")
-		b.WriteString(c)
-		b.WriteByte('\n')
+	if len(scopes) > 0 {
+		b.WriteString("\n\nEnabled scopes (use the matching tools when asked):\n")
+		for _, sc := range scopes {
+			b.WriteString("- ")
+			b.WriteString(sc)
+			b.WriteByte('\n')
+		}
+	}
+	if len(closed) > 0 {
+		b.WriteString("\n\nNot enabled for this agent:\n")
+		for _, c := range closed {
+			b.WriteString("- ")
+			b.WriteString(c)
+			b.WriteByte('\n')
+		}
 	}
 	if len(open) > agentPromptWorks {
 		fmt.Fprintf(&b, "\n%d further open items were not listed. Do not act on them.\n", len(open)-agentPromptWorks)
@@ -343,10 +359,11 @@ func (s *Service) AgentDesk(ctx context.Context, sc *Scope, operator bool) (Agen
 	if d.Messages, err = s.agentMessages(ctx, sc); err != nil {
 		return AgentDesk{}, err
 	}
-	d.SpendCapMicros, d.Stopped, d.UsageMicros, err = s.agentLimits(ctx, sc.EnvID)
+	d.SpendCapMicros, d.Stopped, d.UsageMicros, d.Scopes, err = s.agentLimits(ctx, sc.EnvID)
 	if err != nil {
 		return AgentDesk{}, err
 	}
+	d.Closed = agentClosedFor(d.Scopes)
 	cred, ok, err := s.agentProvider(ctx)
 	if err != nil {
 		return AgentDesk{}, err
@@ -368,22 +385,25 @@ func (s *Service) agentHint(ctx context.Context) string {
 	return hint
 }
 
-func (s *Service) agentLimits(ctx context.Context, envID string) (cap int64, stopped bool, spent int64, err error) {
-	err = s.Pool.QueryRow(ctx, `SELECT spend_cap_micros, stopped FROM agent_settings WHERE environment_id=$1`, envID).Scan(&cap, &stopped)
+func (s *Service) agentLimits(ctx context.Context, envID string) (cap int64, stopped bool, spent int64, scopes []string, err error) {
+	err = s.Pool.QueryRow(ctx, `SELECT spend_cap_micros, stopped, scopes FROM agent_settings WHERE environment_id=$1`, envID).Scan(&cap, &stopped, &scopes)
 	if errors.Is(err, db.ErrNoRows) {
 		err = nil
 	}
 	if err != nil {
-		return 0, false, 0, unavailable("agent_settings", err)
+		return 0, false, 0, nil, unavailable("agent_settings", err)
+	}
+	if scopes == nil {
+		scopes = []string{}
 	}
 	if err = s.Pool.QueryRow(ctx, `SELECT COALESCE(SUM(cost_micros),0) FROM agent_usage WHERE environment_id=$1`, envID).Scan(&spent); err != nil {
-		return 0, false, 0, unavailable("agent_usage", err)
+		return 0, false, 0, nil, unavailable("agent_usage", err)
 	}
-	return cap, stopped, spent, nil
+	return cap, stopped, spent, scopes, nil
 }
 
 func (s *Service) agentBlockReason(ctx context.Context, sc *Scope) (string, error) {
-	cap, stopped, spent, err := s.agentLimits(ctx, sc.EnvID)
+	cap, stopped, spent, _, err := s.agentLimits(ctx, sc.EnvID)
 	if err != nil {
 		return "", err
 	}
@@ -641,9 +661,41 @@ ON CONFLICT (environment_id) DO UPDATE SET spend_cap_micros=EXCLUDED.spend_cap_m
 	return s.AgentDesk(ctx, sc, operator)
 }
 
+// SetAgentScopes stores the optional read/inspect scopes enabled for this Live agent.
+func (s *Service) SetAgentScopes(ctx context.Context, sc *Scope, scopes []string, operator bool) (AgentDesk, error) {
+	if err := agentLive(sc); err != nil {
+		return AgentDesk{}, err
+	}
+	norm, err := normalizeAgentScopes(scopes, operator)
+	if err != nil {
+		return AgentDesk{}, err
+	}
+	if _, err := s.Pool.Exec(ctx, `INSERT INTO agent_settings (environment_id, scopes) VALUES ($1,$2)
+ON CONFLICT (environment_id) DO UPDATE SET scopes=EXCLUDED.scopes`, sc.EnvID, norm); err != nil {
+		return AgentDesk{}, unavailable("agent_settings", err)
+	}
+	return s.AgentDesk(ctx, sc, operator)
+}
+
+// ClearAgentThread starts a fresh conversation thread for this Live agent.
+func (s *Service) ClearAgentThread(ctx context.Context, sc *Scope, operator bool) (AgentDesk, error) {
+	if err := agentLive(sc); err != nil {
+		return AgentDesk{}, err
+	}
+	if _, err := s.Pool.Exec(ctx, `DELETE FROM agent_messages WHERE environment_id=$1 AND project_id=$2`, sc.EnvID, sc.ProjectID); err != nil {
+		return AgentDesk{}, unavailable("agent_messages", err)
+	}
+	return s.AgentDesk(ctx, sc, operator)
+}
+
 // AgentSay appends the member's line and the agent's reply. The reply is chosen
 // before any provider call when the turn is stopped, capped, idle, or names a closed id.
 func (s *Service) AgentSay(ctx context.Context, sc *Scope, userID, text string, operator bool) (AgentDesk, AgentReply, error) {
+	return s.AgentSayAs(ctx, sc, &AdminUser{ID: userID, Operator: operator}, text)
+}
+
+// AgentSayAs appends the member's line and runs a scoped agent turn as user u.
+func (s *Service) AgentSayAs(ctx context.Context, sc *Scope, u *AdminUser, text string) (AgentDesk, AgentReply, error) {
 	if err := agentLive(sc); err != nil {
 		return AgentDesk{}, AgentReply{}, err
 	}
@@ -652,14 +704,14 @@ func (s *Service) AgentSay(ctx context.Context, sc *Scope, userID, text string, 
 		return AgentDesk{}, AgentReply{}, badRequest("write a message")
 	}
 	var created any
-	if uuidRe.MatchString(userID) {
-		created = userID
+	if u != nil && uuidRe.MatchString(u.ID) {
+		created = u.ID
 	}
 	if _, err := s.Pool.Exec(ctx, `INSERT INTO agent_messages (project_id, environment_id, role, body, created_by) VALUES ($1,$2,'member',$3,$4)`,
 		sc.ProjectID, sc.EnvID, text, created); err != nil {
 		return AgentDesk{}, AgentReply{}, unavailable("agent_message", err)
 	}
-	reply, err := s.agentTurn(ctx, sc, userID, text)
+	reply, err := s.agentTurn(ctx, sc, u, text)
 	if err != nil {
 		return AgentDesk{}, AgentReply{}, err
 	}
@@ -671,30 +723,37 @@ func (s *Service) AgentSay(ctx context.Context, sc *Scope, userID, text string, 
 		sc.ProjectID, sc.EnvID, string(raw)); err != nil {
 		return AgentDesk{}, AgentReply{}, unavailable("agent_reply", err)
 	}
+	operator := u != nil && u.Operator
 	desk, err := s.AgentDesk(ctx, sc, operator)
 	return desk, reply, err
 }
 
-func (s *Service) agentTurn(ctx context.Context, sc *Scope, userID, text string) (AgentReply, error) {
+func (s *Service) agentTurn(ctx context.Context, sc *Scope, u *AdminUser, text string) (AgentReply, error) {
 	open, err := s.agentWorkList(ctx, sc, true)
 	if err != nil {
 		return AgentReply{}, err
 	}
-	if reason, err := s.agentBlockReason(ctx, sc); err != nil {
+	cap, stopped, spent, scopes, err := s.agentLimits(ctx, sc.EnvID)
+	if err != nil {
 		return AgentReply{}, err
-	} else if reason == "stopped" {
+	}
+	if stopped {
 		return AgentReply{Type: "stopped"}, nil
-	} else if reason == "capped" {
+	}
+	if cap > 0 && spent >= cap {
 		return AgentReply{Type: "capped"}, nil
 	}
 	allowed := make([]string, 0, len(open)*2)
 	for _, w := range open {
 		allowed = append(allowed, w.ID, w.ObjectID)
 	}
-	if closed := agentClosedIDs(text, allowed); len(closed) > 0 {
-		return AgentReply{Type: "closed", Closed: closed}, nil
+	canLookupIDs := hasScope(scopes, "messages") || hasScope(scopes, "inbound")
+	if !canLookupIDs {
+		if closed := agentClosedIDs(text, allowed); len(closed) > 0 {
+			return AgentReply{Type: "closed", Closed: closed}, nil
+		}
 	}
-	if len(open) == 0 {
+	if len(open) == 0 && len(scopes) == 0 {
 		return AgentReply{Type: "idle"}, nil
 	}
 	cred, ok, err := s.agentProvider(ctx)
@@ -704,46 +763,60 @@ func (s *Service) agentTurn(ctx context.Context, sc *Scope, userID, text string)
 	if !ok {
 		return AgentReply{Type: "status"}, nil
 	}
-	history, err := s.agentHistory(ctx, sc, allowed)
+	var history []agentMsg
+	if canLookupIDs {
+		history, err = s.agentHistory(ctx, sc, nil)
+	} else {
+		history, err = s.agentHistory(ctx, sc, allowed)
+	}
 	if err != nil {
 		return AgentReply{}, err
+	}
+	userID := ""
+	operator := false
+	if u != nil {
+		userID, operator = u.ID, u.Operator
 	}
 	var sent []AgentSent
 	var execErr error
 	sends := 0
-	textOut, reason, err := agentRun(ctx, cred, agentSystem(open), history, agentHook{
+	textOut, reason, err := agentRun(ctx, cred, agentSystemWithScopes(open, scopes), history, agentHook{
+		Tools: agentToolsFor(scopes, operator),
 		Record: func(in, out int) error {
 			return s.agentAddUsage(ctx, sc.EnvID, cred, in, out)
 		},
 		Blocked: func() (string, error) { return s.agentBlockReason(ctx, sc) },
 		Exec: func(name string, args map[string]any) string {
-			if execErr != nil {
-				return "The send could not be recorded."
+			if name == agentToolName {
+				if execErr != nil {
+					return "The send could not be recorded."
+				}
+				if sends >= 3 {
+					return "No further sends this turn."
+				}
+				workID, body, ok := agentToolFields(args)
+				if !ok || body == "" {
+					return "The send was not understood. Nothing was sent."
+				}
+				if len(body) > 8000 {
+					return "The text is too long. Nothing was sent."
+				}
+				id, msg, serr := s.agentSend(ctx, sc, userID, workID, body, open)
+				if serr != nil {
+					execErr = serr
+					return "The send could not be recorded."
+				}
+				if id == "" {
+					return msg
+				}
+				sends++
+				sent = append(sent, AgentSent{WorkID: workID, MessageID: id})
+				return "Sent. The message id is " + id + ". The recipient was the person on that work."
 			}
-			if name != agentToolName {
-				return "Unknown tool. Nothing was done."
+			if res, handled := s.agentExecScopedTool(ctx, sc, u, scopes, name, args); handled {
+				return res
 			}
-			if sends >= 3 {
-				return "No further sends this turn."
-			}
-			workID, body, ok := agentToolFields(args)
-			if !ok || body == "" {
-				return "The send was not understood. Nothing was sent."
-			}
-			if len(body) > 8000 {
-				return "The text is too long. Nothing was sent."
-			}
-			id, msg, serr := s.agentSend(ctx, sc, userID, workID, body, open)
-			if serr != nil {
-				execErr = serr
-				return "The send could not be recorded."
-			}
-			if id == "" {
-				return msg
-			}
-			sends++
-			sent = append(sent, AgentSent{WorkID: workID, MessageID: id})
-			return "Sent. The message id is " + id + ". The recipient was the person on that work."
+			return "Unknown tool. Nothing was done."
 		},
 	})
 	if err != nil {
@@ -781,7 +854,10 @@ func (s *Service) agentHistory(ctx context.Context, sc *Scope, allowed []string)
 		if err := rows.Scan(&role, &body); err != nil {
 			return nil, unavailable("agent_history", err)
 		}
-		text := agentRedact(agentHistoryText(role, body), allowed)
+		text := agentHistoryText(role, body)
+		if allowed != nil {
+			text = agentRedact(text, allowed)
+		}
 		if text == "" {
 			continue
 		}
@@ -921,8 +997,8 @@ func (s *Service) AgentProviderView(ctx context.Context) (map[string]any, error)
 // SaveAgentProvider seals one installation key and replaces any previous one.
 func (s *Service) SaveAgentProvider(ctx context.Context, in AgentProviderIn) error {
 	provider := strings.ToLower(strings.TrimSpace(in.Provider))
-	if provider != "openai" && provider != "anthropic" {
-		return badRequest("provider must be openai or anthropic")
+	if provider != "openai" && provider != "anthropic" && provider != "grok" {
+		return badRequest("provider must be openai, anthropic or grok")
 	}
 	model := strings.TrimSpace(in.Model)
 	if !agentModelRe.MatchString(model) {

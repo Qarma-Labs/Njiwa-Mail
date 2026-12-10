@@ -45,7 +45,7 @@ func (s *Server) agentRoutes(app *fiber.App) {
 		if err := decode(c, &in); err != nil {
 			return nil, err
 		}
-		desk, reply, err := svc.AgentSay(reqCtx(c), sc, u.ID, in.Text, u.Operator)
+		desk, reply, err := svc.AgentSayAs(reqCtx(c), sc, u, in.Text)
 		if err != nil {
 			return nil, err
 		}
@@ -61,6 +61,28 @@ func (s *Server) agentRoutes(app *fiber.App) {
 			s.audit(c, u, "agent.send", "environment", sc.EnvID, details)
 		}
 		s.audit(c, u, "agent.message", "environment", sc.EnvID, scoped(sc, nil))
+		return desk, nil
+	})
+	h("DELETE", "/agent/messages", func(c fiber.Ctx, u *service.AdminUser, sc *service.Scope) (any, error) {
+		desk, err := svc.ClearAgentThread(reqCtx(c), sc, u.Operator)
+		if err != nil {
+			return nil, err
+		}
+		s.audit(c, u, "agent.clear", "environment", sc.EnvID, scoped(sc, nil))
+		return desk, nil
+	})
+	h("PUT", "/agent/scopes", func(c fiber.Ctx, u *service.AdminUser, sc *service.Scope) (any, error) {
+		var in struct {
+			Scopes []string `json:"scopes"`
+		}
+		if err := decode(c, &in); err != nil {
+			return nil, err
+		}
+		desk, err := svc.SetAgentScopes(reqCtx(c), sc, in.Scopes, u.Operator)
+		if err != nil {
+			return nil, err
+		}
+		s.audit(c, u, "agent.scopes", "environment", sc.EnvID, scoped(sc, map[string]any{"scopes": desk.Scopes}))
 		return desk, nil
 	})
 	h("POST", "/agent/stop", func(c fiber.Ctx, u *service.AdminUser, sc *service.Scope) (any, error) {

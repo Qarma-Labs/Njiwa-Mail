@@ -46,8 +46,11 @@ func NeededRole(method, rel string) string {
 		return service.MemberAdmin
 	}
 	// The project agent reads with the viewer role. Giving it work, talking to
-	// it, and stopping it are developer work. It is not an admin setting.
+	// it, and stopping it are developer work; changing its data scopes is admin work.
 	if under("/agent") {
+		if rel == "/agent/scopes" && write {
+			return service.MemberAdmin
+		}
 		if write {
 			return service.MemberDeveloper
 		}

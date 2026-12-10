@@ -15,6 +15,7 @@ import (
 // Official endpoints only. A saved key cannot be pointed at another host.
 const (
 	agentOpenAIURL    = "https://api.openai.com/v1/chat/completions"
+	agentGrokURL      = "https://api.x.ai/v1/chat/completions"
 	agentAnthropicURL = "https://api.anthropic.com/v1/messages"
 	agentToolDesc     = "Send plain text to the person on one open work item whose actions include send. You do not choose the recipient or the sender."
 )
@@ -44,6 +45,12 @@ type agentCall struct {
 	Args map[string]any
 }
 
+type agentToolDef struct {
+	Name        string
+	Description string
+	Parameters  map[string]any
+}
+
 type agentStep struct {
 	Text  string
 	Calls []agentCall
@@ -52,6 +59,7 @@ type agentStep struct {
 }
 
 type agentHook struct {
+	Tools   []agentToolDef
 	Record  func(in, out int) error
 	Blocked func() (string, error)
 	Exec    func(name string, args map[string]any) string
@@ -78,6 +86,24 @@ func agentToolParameters() map[string]any {
 		"required":             []string{"work_id", "text"},
 		"additionalProperties": false,
 	}
+}
+
+func defaultAgentTools(tools []agentToolDef) []agentToolDef {
+	if len(tools) > 0 {
+		return tools
+	}
+	return []agentToolDef{{
+		Name:        agentToolName,
+		Description: agentToolDesc,
+		Parameters:  agentToolParameters(),
+	}}
+}
+
+func agentOpenAIEndpoint(provider string) string {
+	if provider == "grok" {
+		return agentGrokURL
+	}
+	return agentOpenAIURL
 }
 
 func agentNormalize(history []agentMsg) ([]agentMsg, error) {
@@ -114,10 +140,11 @@ func agentRun(ctx context.Context, cred agentCreds, system string, history []age
 	if err != nil {
 		return "", "", err
 	}
+	hook.Tools = defaultAgentTools(hook.Tools)
 	switch cred.Provider {
 	case "anthropic":
 		return agentRunAnthropic(ctx, cred, system, msgs, hook)
-	case "openai":
+	case "openai", "grok":
 		return agentRunOpenAI(ctx, cred, system, msgs, hook)
 	default:
 		return "", "", errors.New("provider")
@@ -129,9 +156,9 @@ func agentPing(ctx context.Context, cred agentCreds) (int, int, error) {
 	var err error
 	switch cred.Provider {
 	case "anthropic":
-		step, err = agentOnceAnthropic(ctx, cred, "Reply with the single word ready.", []anthMsg{{Role: "user", Content: "ready"}}, false, 16)
-	case "openai":
-		step, err = agentOnceOpenAI(ctx, cred, "Reply with the single word ready.", []oaiMsg{{Role: "user", Content: "ready"}}, false, 16)
+		step, err = agentOnceAnthropic(ctx, cred, "Reply with the single word ready.", []anthMsg{{Role: "user", Content: "ready"}}, nil, 16)
+	case "openai", "grok":
+		step, err = agentOnceOpenAI(ctx, cred, "Reply with the single word ready.", []oaiMsg{{Role: "user", Content: "ready"}}, nil, 16)
 	default:
 		err = errors.New("provider")
 	}
@@ -147,8 +174,8 @@ func agentRunOpenAI(ctx context.Context, cred agentCreds, system string, history
 	for _, m := range history {
 		conv = append(conv, oaiMsg{Role: m.Role, Content: m.Text})
 	}
-	for round := 0; round < 3; round++ {
-		step, err := agentOnceOpenAI(ctx, cred, "", conv, true, 800)
+	for round := 0; round < 5; round++ {
+		step, err := agentOnceOpenAI(ctx, cred, "", conv, hook.Tools, 1200)
 		if err != nil {
 			return "", "", err
 		}
@@ -172,7 +199,7 @@ func agentRunOpenAI(ctx context.Context, cred agentCreds, system string, history
 			conv = append(conv, oaiMsg{Role: "tool", ToolCallID: c.ID, Content: hook.Exec(c.Name, c.Args)})
 		}
 	}
-	step, err := agentOnceOpenAI(ctx, cred, "", conv, false, 800)
+	step, err := agentOnceOpenAI(ctx, cred, "", conv, nil, 1200)
 	if err != nil {
 		return "", "", err
 	}
@@ -200,21 +227,25 @@ type oaiFn struct {
 	Arguments string `json:"arguments"`
 }
 
-func agentOnceOpenAI(ctx context.Context, cred agentCreds, system string, conv []oaiMsg, tools bool, maxTokens int) (agentStep, error) {
+func agentOnceOpenAI(ctx context.Context, cred agentCreds, system string, conv []oaiMsg, tools []agentToolDef, maxTokens int) (agentStep, error) {
 	msgs := conv
 	if system != "" {
 		msgs = append([]oaiMsg{{Role: "system", Content: system}}, conv...)
 	}
 	body := map[string]any{"model": cred.Model, "messages": msgs, "max_tokens": maxTokens}
-	if tools {
-		body["tools"] = []any{map[string]any{
-			"type": "function",
-			"function": map[string]any{
-				"name": agentToolName, "description": agentToolDesc, "parameters": agentToolParameters(),
-			},
-		}}
+	if len(tools) > 0 {
+		arr := make([]any, 0, len(tools))
+		for _, t := range tools {
+			arr = append(arr, map[string]any{
+				"type": "function",
+				"function": map[string]any{
+					"name": t.Name, "description": t.Description, "parameters": t.Parameters,
+				},
+			})
+		}
+		body["tools"] = arr
 	}
-	raw, status, err := agentPost(ctx, agentOpenAIURL, body, map[string]string{
+	raw, status, err := agentPost(ctx, agentOpenAIEndpoint(cred.Provider), body, map[string]string{
 		"Authorization": "Bearer " + cred.Key,
 	})
 	if err != nil {
@@ -290,8 +321,8 @@ func agentRunAnthropic(ctx context.Context, cred agentCreds, system string, hist
 	for _, m := range history {
 		conv = append(conv, anthMsg{Role: m.Role, Content: m.Text})
 	}
-	for round := 0; round < 3; round++ {
-		step, err := agentOnceAnthropic(ctx, cred, system, conv, true, 800)
+	for round := 0; round < 5; round++ {
+		step, err := agentOnceAnthropic(ctx, cred, system, conv, hook.Tools, 1200)
 		if err != nil {
 			return "", "", err
 		}
@@ -319,7 +350,7 @@ func agentRunAnthropic(ctx context.Context, cred agentCreds, system string, hist
 		}
 		conv = append(conv, anthMsg{Role: "user", Content: results})
 	}
-	step, err := agentOnceAnthropic(ctx, cred, system, conv, false, 800)
+	step, err := agentOnceAnthropic(ctx, cred, system, conv, nil, 1200)
 	if err != nil {
 		return "", "", err
 	}
@@ -334,12 +365,16 @@ type anthMsg struct {
 	Content any    `json:"content"`
 }
 
-func agentOnceAnthropic(ctx context.Context, cred agentCreds, system string, conv []anthMsg, tools bool, maxTokens int) (agentStep, error) {
+func agentOnceAnthropic(ctx context.Context, cred agentCreds, system string, conv []anthMsg, tools []agentToolDef, maxTokens int) (agentStep, error) {
 	body := map[string]any{"model": cred.Model, "max_tokens": maxTokens, "system": system, "messages": conv}
-	if tools {
-		body["tools"] = []any{map[string]any{
-			"name": agentToolName, "description": agentToolDesc, "input_schema": agentToolParameters(),
-		}}
+	if len(tools) > 0 {
+		arr := make([]any, 0, len(tools))
+		for _, t := range tools {
+			arr = append(arr, map[string]any{
+				"name": t.Name, "description": t.Description, "input_schema": t.Parameters,
+			})
+		}
+		body["tools"] = arr
 	}
 	raw, status, err := agentPost(ctx, agentAnthropicURL, body, map[string]string{
 		"x-api-key":         cred.Key,

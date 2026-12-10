@@ -57,6 +57,7 @@ import {
 import { detailLabels, findNav, navGroups } from "./nav";
 import { Empty, ErrorState, errorMessage, Field, inputClass, run } from "./ui";
 import { ComposePanel, type ComposePrefill } from "./pages/Compose";
+import { AgentWidget } from "./AgentWidget";
 
 // ---------------------------------------------------------------- compose context
 
@@ -728,6 +729,7 @@ function Shell() {
             <Breadcrumbs />
             <div className="ml-auto flex items-center gap-1">
               <OrganizationName />
+              <AgentWidget />
               <GlobalSearch />
               <LanguageSwitcher />
               <ThemeToggle />

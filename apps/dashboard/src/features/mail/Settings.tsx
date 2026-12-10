@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Server, ShieldCheck, Users } from "lucide-react";
+import { ArrowUpRight, Bot, Server, ShieldCheck, Users } from "lucide-react";
 import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 import { admin } from "@/lib/admin-api";
-import { useWorkspace } from "@/features/workspace/context";
+import { useWorkspace, useWsKey } from "@/features/workspace/context";
 import { usePhrase } from "@/features/i18n/i18n";
-import { inputClass } from "@/features/workspace/ui";
+import { Field, inputClass, run, selectClass } from "@/features/workspace/ui";
+import {
+  AGENT_PROVIDER_DEFAULTS,
+  AGENT_SCOPE_OPTIONS,
+  money,
+  type AgentDesk,
+} from "@/features/workspace/agent-types";
 
 const access = [
   {
@@ -118,6 +125,340 @@ const groups: { title: string; keys: { key: string; label: string; hint: string 
 
 const known = new Set(groups.flatMap((g) => g.keys.map((k) => k.key)));
 
+function AgentSettingsSection() {
+  const phrase = usePhrase();
+  const { api, info, project } = useWorkspace();
+  const key = useWsKey();
+  const client = useQueryClient();
+  const canWrite = info?.role === "developer" || info?.role === "admin" || info?.role === "owner";
+  const canManageScopes = info?.role === "admin" || info?.role === "owner";
+  const q = useQuery({
+    queryKey: key("agent"),
+    queryFn: () => api.get<AgentDesk>("/agent"),
+  });
+  const desk = q.data;
+
+  const [provider, setProvider] = useState("openai");
+  const [model, setModel] = useState("");
+  const [apiKey, setApiKey] = useState("");
+  const [inputUsd, setInputUsd] = useState("");
+  const [outputUsd, setOutputUsd] = useState("");
+  const [cap, setCap] = useState("");
+  const [scopes, setScopes] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!desk) return;
+    setProvider(desk.provider || "openai");
+    setModel(desk.model || "");
+    setInputUsd(
+      desk.input_micros_per_million ? String(desk.input_micros_per_million / 1_000_000) : "",
+    );
+    setOutputUsd(
+      desk.output_micros_per_million ? String(desk.output_micros_per_million / 1_000_000) : "",
+    );
+    setCap(desk.spend_cap_micros ? String(desk.spend_cap_micros / 1_000_000) : "");
+    setScopes(desk.scopes ?? []);
+  }, [desk]);
+
+  const saveDesk = (next: AgentDesk) => client.setQueryData(key("agent"), next);
+  const refresh = () => client.invalidateQueries({ queryKey: key("agent") });
+
+  const toggleScope = (scopeKey: string) => {
+    setScopes((cur) =>
+      cur.includes(scopeKey) ? cur.filter((s) => s !== scopeKey) : [...cur, scopeKey],
+    );
+  };
+
+  return (
+    <section
+      id="agent-settings"
+      className="space-y-5 rounded-xl border bg-card p-5"
+      aria-labelledby="agent-settings-heading"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 id="agent-settings-heading" className="flex items-center gap-2 text-lg font-semibold">
+            <Bot size={18} aria-hidden />
+            {phrase("AI Agent")}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {phrase(
+              "Configure the AI provider, spend cap, stop switch, and workspace scopes for this project's agent.",
+            )}
+          </p>
+        </div>
+        {desk && (
+          <span className="rounded-full border border-[var(--od-border)] px-2.5 py-0.5 text-xs text-muted-foreground">
+            {project} · Live
+          </span>
+        )}
+      </div>
+
+      {q.isPending ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          {phrase("Loading agent settings…")}
+        </p>
+      ) : q.error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {q.error.message}
+        </p>
+      ) : desk ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {/* Spend cap & stop/resume */}
+          <div className="space-y-4 rounded-lg border bg-background p-4">
+            <div>
+              <h3 className="font-semibold">{phrase("Spend so far")}</h3>
+              <p className="mt-1 text-2xl font-semibold tabular-nums">
+                ${money(desk.usage_micros)}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {desk.spend_cap_micros > 0
+                  ? `${phrase("Spend cap")} $${money(desk.spend_cap_micros)}`
+                  : phrase("No cap")}
+              </p>
+            </div>
+            {canWrite && (
+              <form
+                className="space-y-3"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const usd = cap.trim() === "" ? 0 : Number(cap);
+                  if (!Number.isFinite(usd) || busy) return;
+                  setBusy(true);
+                  const next = await run(
+                    () => api.send<AgentDesk>("/agent/cap", "PUT", { usd }),
+                    phrase("Cap saved."),
+                  );
+                  setBusy(false);
+                  if (next) saveDesk(next);
+                }}
+              >
+                <Field label={phrase("Dollars")} hint={phrase("Zero means no cap.")}>
+                  <input
+                    className={inputClass}
+                    inputMode="decimal"
+                    value={cap}
+                    onChange={(e) => setCap(e.target.value)}
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" variant="outline" disabled={busy}>
+                    {phrase("Save cap")}
+                  </Button>
+                  {desk.stopped ? (
+                    <Button
+                      type="button"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        const next = await run(
+                          () => api.send<AgentDesk>("/agent/resume", "POST"),
+                          phrase("Agent resumed."),
+                        );
+                        setBusy(false);
+                        if (next) saveDesk(next);
+                      }}
+                    >
+                      {phrase("Resume the agent")}
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        const next = await run(
+                          () => api.send<AgentDesk>("/agent/stop", "POST"),
+                          phrase("Agent stopped."),
+                        );
+                        setBusy(false);
+                        if (next) saveDesk(next);
+                      }}
+                    >
+                      {phrase("Stop the agent")}
+                    </Button>
+                  )}
+                </div>
+              </form>
+            )}
+          </div>
+
+          {/* Agent Scopes */}
+          <div className="space-y-4 rounded-lg border bg-background p-4">
+            <div>
+              <h3 className="font-semibold">{phrase("Agent scopes")}</h3>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {phrase(
+                  "Choose which areas of this workspace the agent may inspect. Sending email always requires an explicit work grant.",
+                )}
+              </p>
+            </div>
+            <div className="space-y-2.5">
+              {AGENT_SCOPE_OPTIONS.filter((opt) => !opt.operatorOnly || desk.operator).map(
+                (opt) => (
+                  <label key={opt.key} className="flex items-start gap-2.5 text-sm">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      disabled={!canManageScopes || busy}
+                      checked={scopes.includes(opt.key)}
+                      onChange={() => toggleScope(opt.key)}
+                    />
+                    <span>
+                      <span className="block font-medium">{phrase(opt.label)}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {phrase(opt.description)}
+                      </span>
+                    </span>
+                  </label>
+                ),
+              )}
+            </div>
+            {canManageScopes && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  const next = await run(
+                    () => api.send<AgentDesk>("/agent/scopes", "PUT", { scopes }),
+                    phrase("Agent scopes saved."),
+                  );
+                  setBusy(false);
+                  if (next) saveDesk(next);
+                }}
+              >
+                {phrase("Save scopes")}
+              </Button>
+            )}
+          </div>
+
+          {/* AI Provider (installation operator) */}
+          {desk.operator && (
+            <div
+              id="agent-provider"
+              className="space-y-4 rounded-lg border bg-background p-4 lg:col-span-2"
+            >
+              <div>
+                <h3 className="font-semibold">{phrase("Provider")}</h3>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {phrase("The key is stored sealed. It is never shown again.")}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {phrase("Used to meter spend here. This is our price, not the provider invoice.")}
+                </p>
+                {desk.key_hint && (
+                  <p className="mt-2 text-sm">
+                    {phrase("Current key")}{" "}
+                    <code className="rounded bg-muted px-1.5 py-0.5 text-xs">{desk.key_hint}</code>
+                  </p>
+                )}
+              </div>
+              <form
+                className="grid gap-3 sm:grid-cols-2"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const input = inputUsd.trim() === "" ? 0 : Number(inputUsd);
+                  const output = outputUsd.trim() === "" ? 0 : Number(outputUsd);
+                  if (!Number.isFinite(input) || !Number.isFinite(output) || busy) return;
+                  setBusy(true);
+                  const ok = await run(
+                    () =>
+                      admin.send("/agent/provider", "PUT", {
+                        provider,
+                        model: model.trim(),
+                        key: apiKey,
+                        input_usd: input,
+                        output_usd: output,
+                      }),
+                    phrase("Provider key saved."),
+                  );
+                  setBusy(false);
+                  if (ok) {
+                    setApiKey("");
+                    void refresh();
+                  }
+                }}
+              >
+                <Field label={phrase("Provider")}>
+                  <select
+                    className={selectClass}
+                    value={provider}
+                    onChange={(e) => setProvider(e.target.value)}
+                  >
+                    <option value="openai">{phrase("OpenAI")}</option>
+                    <option value="anthropic">{phrase("Anthropic")}</option>
+                    <option value="grok">{phrase("Grok (xAI)")}</option>
+                  </select>
+                </Field>
+                <Field label={phrase("Model")}>
+                  <input
+                    className={inputClass}
+                    placeholder={AGENT_PROVIDER_DEFAULTS[provider] ?? "gpt-4o-mini"}
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                  />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label={phrase("API key")}>
+                    <input
+                      className={inputClass}
+                      type="password"
+                      autoComplete="new-password"
+                      value={apiKey}
+                      onChange={(e) => setApiKey(e.target.value)}
+                    />
+                  </Field>
+                </div>
+                <Field label={phrase("Input price per million tokens")}>
+                  <input
+                    className={inputClass}
+                    inputMode="decimal"
+                    value={inputUsd}
+                    onChange={(e) => setInputUsd(e.target.value)}
+                  />
+                </Field>
+                <Field label={phrase("Output price per million tokens")}>
+                  <input
+                    className={inputClass}
+                    inputMode="decimal"
+                    value={outputUsd}
+                    onChange={(e) => setOutputUsd(e.target.value)}
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-2 sm:col-span-2">
+                  <Button type="submit" disabled={busy}>
+                    {phrase("Save provider key")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      const ok = await run(
+                        () => admin.send("/agent/provider/test", "POST"),
+                        phrase("The provider answered."),
+                      );
+                      setBusy(false);
+                      if (ok) void refresh();
+                    }}
+                  >
+                    {phrase("Test the provider")}
+                  </Button>
+                </div>
+              </form>
+            </div>
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export default function Settings() {
   const { to } = useWorkspace();
   const phrase = usePhrase();
@@ -192,6 +533,7 @@ export default function Settings() {
           ))}
         </nav>
       </section>
+      <AgentSettingsSection />
       {q.isPending ? (
         <p role="status">{phrase("Loading settings…")}</p>
       ) : q.error ? (

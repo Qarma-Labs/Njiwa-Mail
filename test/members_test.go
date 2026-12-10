@@ -197,11 +197,13 @@ func TestWorkspaceRouteRoles(t *testing.T) {
 		{"DELETE", "/members/:uid", "owner"},
 		{"GET", "/agent", "viewer"},
 		{"POST", "/agent/messages", "developer"},
+		{"DELETE", "/agent/messages", "developer"},
 		{"POST", "/agent/work", "developer"},
 		{"POST", "/agent/work/:id/done", "developer"},
 		{"POST", "/agent/stop", "developer"},
 		{"POST", "/agent/resume", "developer"},
 		{"PUT", "/agent/cap", "developer"},
+		{"PUT", "/agent/scopes", "admin"},
 	}
 	for _, c := range cases {
 		if got := api.NeededRole(c.method, c.rel); got != c.want {
