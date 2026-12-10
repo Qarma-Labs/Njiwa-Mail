@@ -16,6 +16,11 @@ import (
 // rewrites it; without the variable the test fails when the file is stale.
 
 var tableDocs = map[string]string{
+	"agent_messages":        "The project's live agent thread: what a member said and what the agent answered.",
+	"agent_provider":        "The installation's model provider: sealed API key, model, and the token price used to count spend.",
+	"agent_settings":        "Per-environment spend cap and stop switch for the live agent.",
+	"agent_usage":           "Token use and computed cost of each model call. A connection test has no environment.",
+	"agent_work":            "Grants of one inbound or sent message the live agent may read, or read and send.",
 	"removed_inbound_files": "Mail removed by a migration whose attachment files the scheduler still has to delete.",
 	"newsletter_issues":     "Newsletter issues: blocks, audience and sender; sending one creates a campaign.",
 	"organization":          "The installation's organization, created by the first-run setup.",
@@ -117,7 +122,7 @@ func routeAuth(path string) string {
 	case strings.HasPrefix(path, "/console/"):
 		return "console session"
 	case strings.HasPrefix(path, "/admin/v1/installation"), strings.HasPrefix(path, "/admin/v1/domain-claims"), strings.HasPrefix(path, "/admin/v1/mail-server"),
-		strings.HasPrefix(path, "/admin/v1/users"), strings.HasPrefix(path, "/admin/v1/mta"):
+		strings.HasPrefix(path, "/admin/v1/users"), strings.HasPrefix(path, "/admin/v1/mta"), strings.HasPrefix(path, "/admin/v1/agent"):
 		return "admin session, operator"
 	}
 	return "admin session"

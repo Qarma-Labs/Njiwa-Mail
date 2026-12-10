@@ -22,6 +22,7 @@ const ArchiveGrace = 30 * 24 * time.Hour
 // or by a foreign key that cascades. A schema test fails when a new table is
 // missing.
 var ProjectTables = map[string]string{
+	"agent_messages": "cascade", "agent_settings": "cascade", "agent_usage": "explicit", "agent_work": "cascade",
 	"api_keys": "explicit", "automation_rules": "cascade", "blocked_senders": "cascade", "bounces": "explicit",
 	"bulk_unsubscribes": "cascade", "campaigns": "cascade", "chat_bans": "explicit", "chat_conversations": "cascade",
 	"chat_messages": "cascade", "chat_snippets": "cascade", "chat_widgets": "cascade", "contact_lists": "cascade",
@@ -48,6 +49,7 @@ var projectDeletes = []string{
 	`DELETE FROM webhook_endpoints WHERE project_id=$1`,
 	`DELETE FROM api_keys WHERE project_id=$1`,
 	`DELETE FROM sender_identities WHERE project_id=$1`,
+	`DELETE FROM agent_usage WHERE environment_id IN ` + projectEnvs,
 	`DELETE FROM environments WHERE project_id=$1`,
 	`DELETE FROM templates WHERE project_id=$1`,
 	`DELETE FROM domains WHERE project_id=$1`,
