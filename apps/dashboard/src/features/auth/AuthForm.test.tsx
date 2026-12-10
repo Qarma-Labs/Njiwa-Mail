@@ -19,10 +19,9 @@ describe("AuthForm", () => {
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Welcome back");
     expect(screen.getByRole("button", { name: "Sign in" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "If you are not the owner, press here" })).toHaveAttribute(
-      "href",
-      "/for-visitors",
-    );
+    expect(
+      screen.getByRole("link", { name: "If you are not the owner, press here" }),
+    ).toHaveAttribute("href", "/for-visitors");
     expect(screen.queryByLabelText(/Authenticator code/i)).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Email"), {

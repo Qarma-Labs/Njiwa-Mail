@@ -11,7 +11,9 @@ export function ForVisitors() {
   const phrase = usePhrase();
   return (
     <AuthLayout>
-      <h1 className="text-3xl font-bold tracking-tight">{phrase("This site is privately hosted")}</h1>
+      <h1 className="text-3xl font-bold tracking-tight">
+        {phrase("This site is privately hosted")}
+      </h1>
       <p className="mt-2 text-sm text-muted-foreground">
         {phrase(
           "This installation of Njiwa Mail is self-hosted for its owner. Sign-in is only for that owner.",
