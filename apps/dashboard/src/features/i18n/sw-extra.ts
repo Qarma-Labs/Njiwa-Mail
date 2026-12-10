@@ -1619,7 +1619,6 @@ export const swExtra: Record<string, string> = {
   Python: "Python",
   "PHP and Laravel": "PHP na Laravel",
   "SDKs and agent skill": "SDK na ujuzi wa wakala",
-  "For coding agents": "Kwa mawakala wa uandishi wa msimbo",
   Reference: "Marejeo",
   Documentation: "Nyaraka",
   "Every endpoint with its parameters, request fields, responses and error codes, and examples in curl, TypeScript, Python, PHP and Go. Generated from the same contract the server is tested against.":

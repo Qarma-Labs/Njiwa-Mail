@@ -132,10 +132,6 @@ curl -X POST https://mail-api.example.com/v1/emails \
 Sandbox keys (`dmk_sbx_…`) never contact SMTP; messages end as `captured` (inspect with `njiwa-mail capture show -id ID`).
 Live keys (`dmk_liv_…`) submit through the active delivery profile (managed Postfix or your existing SMTP server; Mailcow is optional), initially only to recipients on the environment allowlist.
 
-## MCP for agents
-
-`njiwa-mail mcp` is a local MCP server for coding agents. It reads `NJIWA_MAIL_URL` and `NJIWA_MAIL_API_KEY`, speaks MCP on stdin and stdout, and forwards each tool to `/v1`. It does not open the database and it does not call `/admin/v1`. If either variable is missing, it exits before the handshake. Use it when an agent should send or read mail during a task. Application code should keep calling HTTP. Details: [docs/INTEGRATION.md](docs/INTEGRATION.md) and [the public guide](apps/docs/content/docs/guides/mcp.mdx).
-
 ## Live chat
 
 Live chat is on unless `CHAT_ENABLED=false`. In the dashboard, create a chat under Live chat, list the websites allowed to show it, and paste the script tag into those pages. Answer from Conversations. A visitor who has left gets the reply by email from the chat's verified sender. Guide: [Add live chat to a website](apps/docs/content/docs/guides/live-chat.mdx).

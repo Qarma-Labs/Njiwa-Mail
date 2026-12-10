@@ -13,17 +13,12 @@ description: Clients and guides for TypeScript, Go, Python, PHP and Java, how to
 | **PHP / Laravel** | No package. Laravel's `Http` client or cURL: the [PHP and Laravel guide](/docs/guides/php-laravel) |
 | **Java / Spring Boot** | No Maven artifact. `java.net.http` plus Jackson: the [Java guide](/docs/guides/java) has a copy-in client and a Spring Boot webhook controller |
 | Any other language | Call the HTTP API using the [OpenAPI file](/openapi.yaml); the [quickstart](/docs/quickstart) shows curl |
-| **MCP** (`njiwa-mail mcp`) | Local process for coding agents. It forwards tools to `/v1`. See [MCP for agents](/docs/guides/mcp). It is not an SDK and it is not published |
 
 Packages published to npm, PyPI, Packagist, Maven Central or a Go proxy are [planned](/docs/roadmap), not available. Do not run `npm install`, `pip install`, `composer require` or `go get`, or add a Maven dependency, for a Njiwa-Mail package.
 
 ## Go
 
 The Go client in the repository (`client/`) is not published under a fetchable module path yet, so `go get` does not work. Copy the client from the [Go guide](/docs/guides/go) into your module instead.
-
-## MCP for agents
-
-When an agent should send or read mail on your instance during a task, run [`njiwa-mail mcp`](/docs/guides/mcp). It reads `NJIWA_MAIL_URL` and `NJIWA_MAIL_API_KEY` and calls `/v1`. When you are writing the application's code, use HTTP or a client on this page instead.
 
 ## Agent skill [#agent-skill]
 

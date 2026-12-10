@@ -17,7 +17,6 @@ import {
   Inbox,
   KeyRound,
   LayoutDashboard,
-  Plug,
   LibraryBig,
   ListChecks,
   LogIn,
@@ -120,7 +119,6 @@ export const navGroups: NavGroup[] = [
     label: "Developers",
     items: [
       { path: "keys", label: "API keys", icon: KeyRound },
-      { path: "agent-setup", label: "Agent setup", icon: Plug },
       { path: "relay", label: "SMTP relay", icon: Cable },
       { path: "webhooks", label: "Webhooks", icon: Webhook },
       { path: "messages", label: "Message log", icon: ScrollText },

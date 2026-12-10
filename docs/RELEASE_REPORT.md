@@ -124,7 +124,7 @@ Screenshots (desktop and mobile) of the landing page, a docs page, search, the O
 - **Single version.** Exactly one documentation version (`1.0`) exists, so the version selector has one entry; the switching logic is unit-tested with two versions, and the policy and the steps to add one are in `docs/public-portal/VERSIONING.md`.
 - **`'unsafe-inline'` for scripts** in the docs CSP (the Next.js static export needs it). It is safe only because content is linted so MDX cannot carry script; documented in `DEPLOY.md`.
 - Manual screen-reader and phone checks, a cold read by someone new, a coding-agent run against the skill, and the real-host evidence for managed Postfix and Cloudflare one-click that the pages describe as outstanding.
-- Optional documentation-only MCP tools: deliberately not built (page `planned/documentation-mcp`).
+- MCP, including the local mail server and the documentation search server: removed. The product does not ship MCP.
 - The brief's package documents other than `09_` (including `07_IMPLEMENTATION_BACKLOG.md`) were not supplied, so their IDs and dependencies were not followed.
 
 ## Decision: **Working staging build — NOT released for production traffic**

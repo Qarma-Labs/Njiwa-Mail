@@ -125,7 +125,7 @@ Built and tested (`apps/docs/`, `docs/public-portal/`), not published anywhere.
 - [ ] **T6.3** A second documentation version so the version selector has something to switch (the logic is unit-tested with two).
 - [ ] **T6.4** Remove `'unsafe-inline'` from the docs CSP if the Next.js export can be given script hashes or a nonce.
 - [ ] **T6.5** Screen-reader and phone pass, and a cold read of the quickstart by someone new; run a coding agent against `skills/njiwa-mail-integration`.
-- [ ] **T6.6** Documentation-only MCP tools (planned page `planned/documentation-mcp`); only after the baseline above is accepted.
+- [x] **T6.6** Documentation-only MCP tools: cancelled. The product does not ship MCP.
 - [ ] **T6.7** The brief's other package documents (`07_IMPLEMENTATION_BACKLOG.md` and others) were never supplied; reconcile the stages with them when available.
 
 ## 7. Dashboard and UX (P1)

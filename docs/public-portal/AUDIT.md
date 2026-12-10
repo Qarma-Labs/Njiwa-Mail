@@ -92,8 +92,8 @@ No repository constraint mandates an alternative. Output is a **static export** 
 | 5 Agent assets | `llms.txt`, `llms-full.txt`, per-page `.md`, OpenAPI JSON/YAML, `skills/njiwa-mail-integration` | export parity tests pass |
 | 6 CI + deploy | CI job, separate deploy workflow, Dockerfile + nginx, smoke, rollback demonstration | CI green; deployment smoke run |
 | 7 Docs of docs | contribution/style guide, version policy, migration guide, README/dashboard/release-report links | links check passes |
-| 8 (optional) | documentation-only MCP tools | only after 1–7 |
+| 8 (optional) | documentation-only MCP tools | cancelled; the product does not ship MCP |
 
 ## 5. Status
 
-Stages 0 to 7 are done; stage 8 (documentation MCP tools) is deliberately not built. Exact commands, results and what is not done: `docs/RELEASE_REPORT.md` ("Public documentation portal"). Operating it: `CONTRIBUTING.md`, `VERSIONING.md`, `MIGRATION.md`, `DEPLOY.md`, `RELEASE_CHECKLIST.md` in this folder.
+Stages 0 to 7 are done; stage 8 (documentation MCP tools) is cancelled. The product does not ship MCP. Exact commands, results and what is not done: `docs/RELEASE_REPORT.md` ("Public documentation portal"). Operating it: `CONTRIBUTING.md`, `VERSIONING.md`, `MIGRATION.md`, `DEPLOY.md`, `RELEASE_CHECKLIST.md` in this folder.

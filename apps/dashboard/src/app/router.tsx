@@ -38,7 +38,6 @@ import {
 } from "@/features/workspace/pages/Chat";
 import { CheckAddresses, RelayStatus } from "@/features/workspace/pages/Tools";
 import { FormFilters, FormInbox, Forms } from "@/features/workspace/pages/Forms";
-import { AgentSetup } from "@/features/workspace/pages/AgentSetup";
 import { ApiDocs, ApiKeys, WebhookDetail, Webhooks } from "@/features/workspace/pages/Developers";
 import {
   Alerts,
@@ -135,7 +134,6 @@ const workspacePages: [string, ReactNode][] = [
   ["suppressions", <Suppressions />],
   ["complaints", <Complaints />],
   ["keys", <ApiKeys />],
-  ["agent-setup", <AgentSetup />],
   ["webhooks", <Webhooks />],
   ["webhooks/:id", <WebhookDetail />],
   ["messages", <MessageLog />],
