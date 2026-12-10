@@ -27,6 +27,7 @@ import { ScheduledCampaigns } from "@/features/workspace/pages/ScheduledCampaign
 import { NewsletterEditor, Newsletters } from "@/features/workspace/pages/Newsletters";
 import { Templates } from "@/features/workspace/pages/Templates";
 import { Automations } from "@/features/workspace/pages/Automations";
+import { Agent } from "@/features/workspace/pages/Agent";
 import { Bulk, CampaignDetail, NewCampaign } from "@/features/workspace/pages/Bulk";
 import { ContactDetail, Contacts } from "@/features/workspace/pages/Audience";
 import { Members } from "@/features/workspace/pages/Members";
@@ -131,6 +132,7 @@ const workspacePages: [string, ReactNode][] = [
   ["senders", <Senders />],
   ["templates", <Templates />],
   ["automations", <Automations />],
+  ["agent", <Agent />],
   ["suppressions", <Suppressions />],
   ["complaints", <Complaints />],
   ["keys", <ApiKeys />],

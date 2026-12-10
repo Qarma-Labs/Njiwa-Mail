@@ -117,6 +117,7 @@ func (s *Server) App() *fiber.App {
 	s.chatRoutes(app)
 	s.memberRoutes(app)
 	s.workspaceRoutes(app)
+	s.agentRoutes(app)
 	s.dnsRoutes(app)
 	return app
 }

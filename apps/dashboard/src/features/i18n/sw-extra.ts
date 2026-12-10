@@ -7,6 +7,7 @@ import { swMembers } from "./sw-members";
 import { swSetup } from "./sw-setup";
 import { swTools } from "./sw-tools";
 import { swReports } from "./sw-reports";
+import { swAgent } from "./sw-agent";
 // Kiswahili for the strings that predate the installation screens. Keys are the exact English text passed to phrase().
 export const swExtra: Record<string, string> = {
   "Install this server's mail service first, from the Mail host page.":
@@ -1650,3 +1651,4 @@ Object.assign(swExtra, swMembers);
 Object.assign(swExtra, swChatExtras);
 Object.assign(swExtra, swFollowups);
 Object.assign(swExtra, swReports);
+Object.assign(swExtra, swAgent);

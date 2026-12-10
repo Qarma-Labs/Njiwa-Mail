@@ -59,6 +59,7 @@ var sealedColumns = []sealedSpec{
 	{"chat_messages.body_enc", "chat_messages", "body_enc", "id::text", "'chat-msg:'||id::text"},
 	{"chat_widgets.identity_secret_enc", "chat_widgets", "identity_secret_enc", "id::text", "'chat-identity:'||id::text"},
 	{"dns_oauth_states.verifier_enc", "dns_oauth_states", "verifier_enc", "encode(state_hash,'hex')", "'dns-oauth:'||encode(state_hash,'hex')"},
+	{"agent_provider.key_enc", "agent_provider", "key_enc", "id::text", "'agent-provider:'||id::text"},
 }
 
 // SealedColumnNames lists every "table.column" that rekey covers.

@@ -1,0 +1,83 @@
+// Kiswahili for the project agent. Keys are the exact English text passed to phrase().
+// Needs a native-speaker review.
+export const swAgent: Record<string, string> = {
+  Agent: "Wakala",
+  Agents: "Mawakala",
+  "One agent for this project. You talk to it here and read its replies in this thread. It only sees the live work you give it.":
+    "Wakala mmoja kwa mradi huu. Unazungumza naye hapa na kusoma majibu yake kwenye mazungumzo haya. Anaona tu kazi ya Live uliyompa.",
+  "Closed to this agent": "Vilivyofungwa kwa wakala huyu",
+  "The agent cannot open these, even if a message names them.":
+    "Wakala hawezi kuvifungua, hata kama ujumbe unavitaja.",
+  "other messages": "ujumbe mwingine",
+  "other inbound mail": "barua nyingine zinazoingia",
+  contacts: "waasiliani",
+  campaigns: "kampeni",
+  domains: "vikoa",
+  settings: "mipangilio",
+  "other projects": "miradi mingine",
+  "the operator API": "API ya mwendeshaji",
+  "Sent message": "Ujumbe uliotumwa",
+  "Read and send": "Kusoma na kutuma",
+  "Read only": "Kusoma tu",
+  "Mark done": "Weka imeisha",
+  "This message is no longer available.": "Ujumbe huu haupatikani tena.",
+  "Person on this message": "Mtu aliye kwenye ujumbe huu",
+  "Work id": "Kitambulisho cha kazi",
+  "That was not opened.": "Hicho hakikufunguliwa.",
+  "The agent is stopped.": "Wakala amesimamishwa.",
+  "The spend cap is reached.": "Kikomo cha matumizi kimefikiwa.",
+  "Here is the live work this agent can see.":
+    "Hii ndiyo kazi ya Live ambayo wakala huyu anaweza kuona.",
+  "The provider did not answer.": "Mtoa huduma hajajibu.",
+  "Nothing is open. Give the agent one live message, and it will stay inside that.":
+    "Hakuna kilicho wazi. Mpe wakala ujumbe mmoja wa Live, naye ataendelea ndani ya huo.",
+  "The agent had nothing to add.": "Wakala hakuwa na cha kuongeza.",
+  "The key is stored sealed. It is never shown again.":
+    "Ufunguo umehifadhiwa umefungwa. Hauonyeshwi tena.",
+  "Used to meter spend here. This is our price, not the provider invoice.":
+    "Inatumika kupima matumizi hapa. Hii ni bei yetu, si ankara ya mtoa huduma.",
+  "Current key": "Ufunguo wa sasa",
+  OpenAI: "OpenAI",
+  Anthropic: "Anthropic",
+  Model: "Modeli",
+  "API key": "Ufunguo wa API",
+  "Input price per million tokens": "Bei ya ingizo kwa tokeni milioni",
+  "Output price per million tokens": "Bei ya pato kwa tokeni milioni",
+  "Provider key saved.": "Ufunguo wa mtoa huduma umehifadhiwa.",
+  "Save provider key": "Hifadhi ufunguo wa mtoa huduma",
+  "The provider answered.": "Mtoa huduma amejibu.",
+  "Test the provider": "Jaribu mtoa huduma",
+  Thread: "Mazungumzo",
+  "The thread is empty.": "Mazungumzo hayana kitu.",
+  "No work is open. The agent will not look at other mail.":
+    "Hakuna kazi iliyo wazi. Wakala hataangalia barua nyingine.",
+  "No provider key yet. The agent can only report the work it was given.":
+    "Bado hakuna ufunguo wa mtoa huduma. Wakala anaweza kuripoti tu kazi aliyopewa.",
+  "Write to the agent": "Andika kwa wakala",
+  "You can read this thread. A developer can give work and talk to the agent.":
+    "Unaweza kusoma mazungumzo haya. Msanidi programu anaweza kutoa kazi na kuzungumza na wakala.",
+  "Work it has been given": "Kazi aliyopewa",
+  "Work finished.": "Kazi imeisha.",
+  "Give work": "Toa kazi",
+  "A reply goes only to the person on that one message. The agent does not choose the address.":
+    "Jibu linaenda tu kwa mtu aliye kwenye ujumbe huo mmoja. Wakala hachagui anwani.",
+  "Message id": "Kitambulisho cha ujumbe",
+  "Paste the id from Inbox or Sent.": "Bandika kitambulisho kutoka Kikasha au Zilizotumwa.",
+  "This work may send a reply to the person on that message.":
+    "Kazi hii inaweza kutuma jibu kwa mtu aliye kwenye ujumbe huo.",
+  "Give this work": "Toa kazi hii",
+  "Work given.": "Kazi imetolewa.",
+  "Finished work": "Kazi iliyokwisha",
+  "Nothing is finished yet.": "Hakuna kilichokwisha bado.",
+  "Spend so far": "Matumizi hadi sasa",
+  "Spend cap": "Kikomo cha matumizi",
+  "No cap": "Hakuna kikomo",
+  Dollars: "Dola",
+  "Zero means no cap.": "Sifuri inamaanisha hakuna kikomo.",
+  "Save cap": "Hifadhi kikomo",
+  "Cap saved.": "Kikomo kimehifadhiwa.",
+  "Agent resumed.": "Wakala ameendelea.",
+  "Resume the agent": "Endeleza wakala",
+  "Agent stopped.": "Wakala amesimamishwa.",
+  "Stop the agent": "Simamisha wakala",
+};

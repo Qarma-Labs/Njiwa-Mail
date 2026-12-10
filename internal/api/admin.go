@@ -811,6 +811,37 @@ func (s *Server) adminRoutes(app *fiber.App) {
 		s.audit(c, u, "settings.update", "settings", "", details)
 		return svc.Settings(reqCtx(c))
 	}))
+
+	// The provider key is an installation secret. Project members never receive it.
+	h("GET /agent/provider", func(c fiber.Ctx, u *service.AdminUser) (any, error) {
+		return svc.AgentProviderView(reqCtx(c))
+	})
+	h("PUT /agent/provider", func(c fiber.Ctx, u *service.AdminUser) (any, error) {
+		var in struct {
+			Provider  string  `json:"provider"`
+			Model     string  `json:"model"`
+			Key       string  `json:"key"`
+			InputUSD  float64 `json:"input_usd"`
+			OutputUSD float64 `json:"output_usd"`
+		}
+		if err := decode(c, &in); err != nil {
+			return nil, err
+		}
+		if err := svc.SaveAgentProvider(reqCtx(c), service.AgentProviderIn{
+			Provider: in.Provider, Model: in.Model, Key: in.Key, InputUSD: in.InputUSD, OutputUSD: in.OutputUSD,
+		}); err != nil {
+			return nil, err
+		}
+		s.audit(c, u, "agent.provider", "agent_provider", "", map[string]any{"provider": in.Provider, "model": in.Model})
+		return svc.AgentProviderView(reqCtx(c))
+	})
+	h("POST /agent/provider/test", func(c fiber.Ctx, u *service.AdminUser) (any, error) {
+		if err := svc.TestAgentProvider(reqCtx(c)); err != nil {
+			return nil, err
+		}
+		s.audit(c, u, "agent.provider.test", "agent_provider", "", nil)
+		return map[string]any{"ok": true}, nil
+	})
 }
 
 // adminLogin: generic error for every failure; the cookie is HttpOnly, Secure

@@ -65,6 +65,10 @@ export const navGroups: NavGroup[] = [
     ],
   },
   {
+    label: "Agents",
+    items: [{ path: "agent", label: "Agent", icon: Bot }],
+  },
+  {
     label: "Mail",
     items: [
       { path: "inbox", label: "Inbox", icon: Inbox, badge: "unread" },

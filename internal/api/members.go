@@ -45,6 +45,14 @@ func NeededRole(method, rel string) string {
 	if (rel == "/messages/:id" && method == "DELETE") || rel == "/inbox/:id/block" {
 		return service.MemberAdmin
 	}
+	// The project agent reads with the viewer role. Giving it work, talking to
+	// it, and stopping it are developer work. It is not an admin setting.
+	if under("/agent") {
+		if write {
+			return service.MemberDeveloper
+		}
+		return service.MemberViewer
+	}
 	for _, p := range []string{"/keys", "/webhooks", "/webhook-deliveries", "/senders", "/domains", "/dns-setups", "/mailboxes", "/suppressions",
 		"/chat/widgets", "/forms", "/blocked-senders", "/receiving-domains"} {
 		if under(p) {
