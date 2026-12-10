@@ -1624,6 +1624,22 @@ export const swExtra: Record<string, string> = {
   Documentation: "Nyaraka",
   "Every endpoint with its parameters, request fields, responses and error codes, and examples in curl, TypeScript, Python, PHP and Go. Generated from the same contract the server is tested against.":
     "Kila endpoint na vigezo vyake, sehemu za ombi, majibu na misimbo ya makosa, pamoja na mifano kwa curl, TypeScript, Python, PHP na Go. Imetengenezwa kutoka mkataba uleule ambao seva hujaribiwa dhidi yake.",
+  "If you are not the owner, press here": "Kama wewe si mmiliki, bonyeza hapa",
+  "This site is privately hosted": "Tovuti hii imepangishwa kwa faragha",
+  "This installation of Njiwa Mail is self-hosted for its owner. Sign-in is only for that owner.":
+    "Usakinishaji huu wa Njiwa Mail umepangishwa na mmiliki wake. Kuingia ni kwa mmiliki huyo tu.",
+  "To run Njiwa Mail yourself, get it from GitHub and install it on your own server.":
+    "Ili kuendesha Njiwa Mail mwenyewe, ipate kutoka GitHub na uisakinishe kwenye seva yako.",
+  "Open the project on GitHub.": "Fungua mradi kwenye GitHub.",
+  "Follow the install guide in the repository. A new installation asks you to create the first account on your server.":
+    "Fuata mwongozo wa usakinishaji kwenye hazina. Usakinishaji mpya unakuomba kuunda akaunti ya kwanza kwenye seva yako.",
+  "Open GitHub": "Fungua GitHub",
+  "Contact the developer": "Wasiliana na msanidi",
+  "Back to sign in": "Rudi kuingia",
+  "Email the developer, or call the number below.":
+    "Tuma barua pepe kwa msanidi, au piga nambari hapa chini.",
+  Phone: "Simu",
+  "Get Njiwa Mail": "Pata Njiwa Mail",
 };
 
 Object.assign(swExtra, swDns);

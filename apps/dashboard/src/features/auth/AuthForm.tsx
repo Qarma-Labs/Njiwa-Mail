@@ -243,6 +243,13 @@ export function AuthForm({ mode }: { mode: string }) {
         {(forgot || reset) && <Link to="/login">{phrase("Sign in")}</Link>}
         {!forgot && !reset && <Link to="/forgot-password">{phrase("Forgot password?")}</Link>}
       </div>
+      {mode === "login" && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          <Link className="font-medium text-primary underline" to="/for-visitors">
+            {phrase("If you are not the owner, press here")}
+          </Link>
+        </p>
+      )}
     </div>
   );
 }

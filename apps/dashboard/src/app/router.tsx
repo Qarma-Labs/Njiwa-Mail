@@ -3,6 +3,7 @@ import { createBrowserRouter, Link, Navigate, type RouteObject } from "react-rou
 import Welcome from "@/features/welcome/Welcome";
 import { ProtectedRoute } from "@/features/auth/auth";
 import AuthPage from "@/pages/Auth";
+import { Contact, ForVisitors } from "@/pages/Visitor";
 import Status from "@/pages/Status";
 import { PageLoader } from "@/components/shared/Display";
 import { ErrorBoundary, NotFound } from "@/components/shared/RouteErrors";
@@ -231,6 +232,8 @@ const routes: RouteObject[] = [
     path,
     element: <AuthPage mode={path} />,
   })),
+  { path: "/for-visitors", element: <ForVisitors /> },
+  { path: "/contact", element: <Contact /> },
   { path: "403", element: <Status code="403" title="Access Denied" /> },
   { path: "404", element: <Status code="404" title="Page Not Found" /> },
   { path: "500", element: <Status code="500" title="Server Error" /> },
