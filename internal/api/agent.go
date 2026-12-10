@@ -71,6 +71,19 @@ func (s *Server) agentRoutes(app *fiber.App) {
 		s.audit(c, u, "agent.clear", "environment", sc.EnvID, scoped(sc, nil))
 		return desk, nil
 	})
+	h("POST", "/agent/quick", func(c fiber.Ctx, u *service.AdminUser, sc *service.Scope) (any, error) {
+		var in struct {
+			Messages []service.AgentQuickTurn `json:"messages"`
+		}
+		if err := decode(c, &in); err != nil {
+			return nil, err
+		}
+		reply, err := svc.AgentQuickChat(reqCtx(c), sc, u, in.Messages)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"reply": reply}, nil
+	})
 	h("PUT", "/agent/scopes", func(c fiber.Ctx, u *service.AdminUser, sc *service.Scope) (any, error) {
 		var in struct {
 			Scopes []string `json:"scopes"`

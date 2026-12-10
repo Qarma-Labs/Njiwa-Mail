@@ -140,7 +140,9 @@ func agentRun(ctx context.Context, cred agentCreds, system string, history []age
 	if err != nil {
 		return "", "", err
 	}
-	hook.Tools = defaultAgentTools(hook.Tools)
+	if hook.Tools == nil {
+		hook.Tools = defaultAgentTools(nil)
+	}
 	switch cred.Provider {
 	case "anthropic":
 		return agentRunAnthropic(ctx, cred, system, msgs, hook)

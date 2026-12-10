@@ -688,6 +688,96 @@ func (s *Service) ClearAgentThread(ctx context.Context, sc *Scope, operator bool
 	return s.AgentDesk(ctx, sc, operator)
 }
 
+// AgentQuickTurn is one ephemeral message sent by the floating quick-chat widget.
+type AgentQuickTurn struct {
+	Role string `json:"role"`
+	Text string `json:"text"`
+}
+
+// AgentQuickChat runs an independent quick-chat turn for the floating widget.
+// It does not read or write the main agent thread (agent_messages) and does not
+// touch agent_work grants; it only uses the project's enabled read scopes and
+// honors the provider, stop switch, and spend cap.
+func (s *Service) AgentQuickChat(ctx context.Context, sc *Scope, u *AdminUser, turns []AgentQuickTurn) (AgentReply, error) {
+	if err := agentLive(sc); err != nil {
+		return AgentReply{}, err
+	}
+	cap, stopped, spent, scopes, err := s.agentLimits(ctx, sc.EnvID)
+	if err != nil {
+		return AgentReply{}, err
+	}
+	if stopped {
+		return AgentReply{Type: "stopped"}, nil
+	}
+	if cap > 0 && spent >= cap {
+		return AgentReply{Type: "capped"}, nil
+	}
+	cred, ok, err := s.agentProvider(ctx)
+	if err != nil {
+		return AgentReply{}, err
+	}
+	if !ok {
+		return AgentReply{Type: "status"}, nil
+	}
+	if len(turns) > 20 {
+		turns = turns[len(turns)-20:]
+	}
+	history := make([]agentMsg, 0, len(turns))
+	for _, t := range turns {
+		txt := strings.TrimSpace(clean(t.Text, 4000))
+		if txt == "" {
+			continue
+		}
+		role := "assistant"
+		if t.Role == "user" || t.Role == "member" {
+			role = "user"
+		}
+		history = append(history, agentMsg{Role: role, Text: txt})
+	}
+	if len(history) == 0 {
+		return AgentReply{}, badRequest("write a message")
+	}
+	operator := u != nil && u.Operator
+	// Quick chat has only the enabled read/inspect tools (never send_on_work).
+	allTools := agentToolsFor(scopes, operator)
+	quickTools := make([]agentToolDef, 0, len(allTools))
+	for _, t := range allTools {
+		if t.Name != agentToolName {
+			quickTools = append(quickTools, t)
+		}
+	}
+	var sys strings.Builder
+	sys.WriteString("You are the quick-chat AI assistant for this Live Njiwa-Mail project. Keep answers concise and helpful.")
+	if len(scopes) > 0 {
+		sys.WriteString(" You may use the enabled workspace tools to inspect: " + strings.Join(scopes, ", ") + ".")
+	}
+	textOut, reason, err := agentRun(ctx, cred, sys.String(), history, agentHook{
+		Tools: quickTools,
+		Record: func(in, out int) error {
+			return s.agentAddUsage(ctx, sc.EnvID, cred, in, out)
+		},
+		Blocked: func() (string, error) { return s.agentBlockReason(ctx, sc) },
+		Exec: func(name string, args map[string]any) string {
+			if res, handled := s.agentExecScopedTool(ctx, sc, u, scopes, name, args); handled {
+				return res
+			}
+			return "Unknown tool. Nothing was done."
+		},
+	})
+	if err != nil {
+		slog.Error("agent quick chat provider call failed", "provider", cred.Provider)
+		return AgentReply{Type: "error"}, nil
+	}
+	reply := AgentReply{Type: "reply", Text: strings.TrimSpace(textOut)}
+	switch reason {
+	case "stopped":
+		reply.Type = "stopped"
+	case "capped":
+		reply.Type = "capped"
+	}
+	return reply, nil
+}
+
 // AgentSay appends the member's line and the agent's reply. The reply is chosen
 // before any provider call when the turn is stopped, capped, idle, or names a closed id.
 func (s *Service) AgentSay(ctx context.Context, sc *Scope, userID, text string, operator bool) (AgentDesk, AgentReply, error) {

@@ -729,7 +729,6 @@ function Shell() {
             <Breadcrumbs />
             <div className="ml-auto flex items-center gap-1">
               <OrganizationName />
-              <AgentWidget />
               <GlobalSearch />
               <LanguageSwitcher />
               <ThemeToggle />
@@ -751,6 +750,7 @@ function Shell() {
           prefill={compose.prefill}
           onOpenChange={(open) => setCompose((c) => ({ ...c, open }))}
         />
+        <AgentWidget />
       </div>
     </ComposeContext.Provider>
   );

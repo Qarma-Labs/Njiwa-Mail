@@ -14,37 +14,26 @@ afterEach(() => {
 });
 
 const desk = {
-  open: [
-    {
-      id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-      kind: "inbound",
-      object_id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
-      title: "Invoice 18",
-      actions: "read,send",
-      status: "open",
-      counterparty: "ada@example.org",
-      created_at: "2026-12-10T12:00:00Z",
-    },
-  ],
+  open: [],
   done: [],
   messages: [
     {
       id: "m1",
       role: "member",
-      body: "Please reply to the invoice",
+      body: "Summarize recent domain status",
       created_at: "2026-12-10T12:01:00Z",
     },
     {
       id: "m2",
       role: "agent",
-      reply: { type: "reply", text: "I can see the invoice." },
+      reply: { type: "reply", text: "All domains are verified." },
       created_at: "2026-12-10T12:01:01Z",
     },
   ],
   usage_micros: 0,
   spend_cap_micros: 0,
   stopped: false,
-  provider_configured: false,
+  provider_configured: true,
   scopes: ["messages", "domains"],
   operator: true,
   input_micros_per_million: 0,
@@ -62,7 +51,7 @@ function wrap(node: React.ReactNode) {
   );
 }
 
-it("renders the Linear-style agent canvas without the Closed box or settings forms", async () => {
+it("renders the clean Linear-style agent chat without Work, Closed box, or settings forms", async () => {
   expect(findNav("agent")?.group.label).toBe("Agents");
   expect(findNav("agent")?.item.label).toBe("Agent");
   vi.spyOn(admin, "get").mockImplementation(async (path: string) => {
@@ -72,26 +61,35 @@ it("renders the Linear-style agent canvas without the Closed box or settings for
     return { items: [] } as never;
   });
   wrap(<Agent />);
-  expect(await screen.findByText("Please reply to the invoice")).toBeInTheDocument();
-  expect(screen.getByText("I can see the invoice.")).toBeInTheDocument();
-  expect(screen.getByText("Invoice 18")).toBeInTheDocument();
+  expect(await screen.findByText("Summarize recent domain status")).toBeInTheDocument();
+  expect(screen.getByText("All domains are verified.")).toBeInTheDocument();
+  expect(screen.queryByText("Work")).not.toBeInTheDocument();
+  expect(screen.queryByText("Give work")).not.toBeInTheDocument();
   expect(screen.queryByText("Closed to this agent")).not.toBeInTheDocument();
   expect(screen.queryByText("Spend so far")).not.toBeInTheDocument();
   expect(screen.queryByText("Save provider key")).not.toBeInTheDocument();
 });
 
-it("renders the floating Agent widget popover with New chat and Open in workbench", async () => {
+it("renders the floating bottom-right Agent quick-chat widget independently of main chat", async () => {
   vi.spyOn(admin, "get").mockImplementation(async (path: string) => {
     if (path.endsWith("/context"))
       return { role: "developer", project: "demo", mode: "live" } as never;
-    if (path.endsWith("/agent")) return { ...desk, messages: [] } as never;
     return { items: [] } as never;
   });
+  const send = vi
+    .spyOn(admin, "send")
+    .mockResolvedValue({ reply: { type: "reply", text: "Quick reply!" } } as never);
   wrap(<AgentWidget />);
   fireEvent.click(screen.getByRole("button", { name: "Agent" }));
   expect(await screen.findByText("New chat")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /Open in workbench/i })).toBeInTheDocument();
-  expect(screen.getByLabelText("Ask Njiwa")).toBeInTheDocument();
+  const input = await screen.findByPlaceholderText("Ask Njiwa");
+  fireEvent.change(input, { target: { value: "Quick question" } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  expect(await screen.findByText("Quick reply!")).toBeInTheDocument();
+  expect(send).toHaveBeenCalledWith("/w/demo/live/agent/quick", "POST", {
+    messages: [{ role: "user", text: "Quick question" }],
+  });
 });
 
 it("hosts AI provider (including Grok), spend cap, stop switch, and agent scopes in Settings", async () => {

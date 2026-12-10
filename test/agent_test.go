@@ -239,6 +239,22 @@ func TestAgentGrokAndScopedTools(t *testing.T) {
 	if msgs, _ := cleared.JSON["messages"].([]any); len(msgs) != 0 {
 		t.Fatalf("thread not cleared: %s", cleared.Raw)
 	}
+
+	// Quick chat runs independently without adding to agent_messages or requiring work grants.
+	calls = 0
+	service.SetAgentRoundTripper(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body := `{"choices":[{"message":{"content":"Quick answer from Grok."}}],"usage":{"prompt_tokens":5,"completion_tokens":5}}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	}))
+	quick := e.admOK(padmin, "POST", "/admin/v1/w/alpha/live/agent/quick", map[string]any{
+		"messages": []map[string]string{{"role": "user", "text": "Hello quick chat"}},
+	})
+	if !strings.Contains(quick.Raw, "Quick answer from Grok.") {
+		t.Fatalf("quick chat reply missing: %s", quick.Raw)
+	}
+	if n := e.count(`SELECT count(*) FROM agent_messages`); n != 0 {
+		t.Fatalf("quick chat polluted main agent_messages thread: %d", n)
+	}
 }
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

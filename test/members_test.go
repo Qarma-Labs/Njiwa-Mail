@@ -198,6 +198,7 @@ func TestWorkspaceRouteRoles(t *testing.T) {
 		{"GET", "/agent", "viewer"},
 		{"POST", "/agent/messages", "developer"},
 		{"DELETE", "/agent/messages", "developer"},
+		{"POST", "/agent/quick", "developer"},
 		{"POST", "/agent/work", "developer"},
 		{"POST", "/agent/work/:id/done", "developer"},
 		{"POST", "/agent/stop", "developer"},
