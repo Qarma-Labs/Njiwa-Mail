@@ -80,4 +80,75 @@ export const swAgent: Record<string, string> = {
   "Resume the agent": "Endeleza wakala",
   "Agent stopped.": "Wakala amesimamishwa.",
   "Stop the agent": "Simamisha wakala",
+  "AI Agent": "Wakala wa AI",
+  "Active agent scopes": "Mawanda ya wakala yanayotumika",
+  "Agent scopes": "Mawanda ya wakala",
+  "Agent scopes saved.": "Mawanda ya wakala yamehifadhiwa.",
+  "Agent settings": "Mipangilio ya wakala",
+  "Allow sending a reply to the person on this message":
+    "Ruhusu kutuma jibu kwa mtu aliye kwenye ujumbe huu",
+  "Ask Njiwa": "Uliza Njiwa",
+  "Ask Njiwa…": "Uliza Njiwa…",
+  "Attach a live message": "Ambatanisha ujumbe wa Live",
+  "Attach a live message from Inbox or Sent. Replies go only to the person on that message.":
+    "Ambatanisha ujumbe wa Live kutoka Kikasha au Zilizotumwa. Majibu yanaenda tu kwa mtu aliye kwenye ujumbe huo.",
+  "Attach live message": "Ambatanisha ujumbe wa Live",
+  "Attach message work": "Ambatanisha kazi ya ujumbe",
+  "Attach work": "Ambatanisha kazi",
+  Chat: "Mazungumzo",
+  "Choose which areas of this workspace the agent may inspect. Sending email always requires an explicit work grant.":
+    "Chagua maeneo ya nafasi hii ya kazi ambayo wakala anaweza kukagua. Kutuma barua pepe daima kunahitaji ruhusa ya wazi ya kazi.",
+  "Configure AI provider in Settings": "Sanidi mtoa huduma wa AI kwenye Mipangilio",
+  "Configure an AI provider in Settings so the agent can answer.":
+    "Sanidi mtoa huduma wa AI kwenye Mipangilio ili wakala aweze kujibu.",
+  "Configure the AI provider, spend cap, stop switch, and workspace scopes for this project's agent.":
+    "Sanidi mtoa huduma wa AI, kikomo cha matumizi, swichi ya kusimamisha, na mawanda ya nafasi ya kazi kwa wakala wa mradi huu.",
+  "Edit in Settings": "Hariri kwenye Mipangilio",
+  "Grok (xAI)": "Grok (xAI)",
+  "Loading agent settings…": "Inapakia mipangilio ya wakala…",
+  "Manage in Settings": "Simamia kwenye Mipangilio",
+  "Message UUID": "UUID ya ujumbe",
+  "New chat": "Mazungumzo mapya",
+  "New chat started.": "Mazungumzo mapya yameanza.",
+  "No AI provider configured yet.": "Bado hakuna mtoa huduma wa AI aliyesanidiwa.",
+  "No work is attached yet. Use + in Chat or the form below to grant a message.":
+    "Hakuna kazi iliyoambatanishwa bado. Tumia + kwenye Mazungumzo au fomu iliyo hapa chini kutoa ujumbe.",
+  "Nothing is open yet. Enable scopes in Settings or attach a live message with +.":
+    "Hakuna kilicho wazi bado. Washa mawanda kwenye Mipangilio au ambatanisha ujumbe wa Live kwa +.",
+  "Only explicitly attached work items are visible. Enable broader scopes in Settings.":
+    "Kazi zilizoambatanishwa wazi tu ndizo zinazoonekana. Washa mawanda mapana zaidi kwenye Mipangilio.",
+  "Open Settings": "Fungua Mipangilio",
+  "Open in workbench": "Fungua kwenye meza ya kazi",
+  "Read-only access to this agent": "Ufikiaji wa kusoma tu kwa wakala huyu",
+  "Save scopes": "Hifadhi mawanda",
+  "Set up AI provider in Settings": "Sanidi mtoa huduma wa AI kwenye Mipangilio",
+  "Short title (optional)": "Kichwa kifupi (hiari)",
+  "Start a new chat": "Anza mazungumzo mapya",
+  "That item is outside the agent's current scope.":
+    "Kipengee hicho kiko nje ya wanda la sasa la wakala.",
+  Work: "Kazi",
+  "Work attached.": "Kazi imeambatanishwa.",
+  "You can read this thread. A developer can talk to the agent.":
+    "Unaweza kusoma mazungumzo haya. Msanidi programu anaweza kuzungumza na wakala.",
+  "open work attached": "kazi zilizo wazi zimeambatanishwa",
+  scope: "wanda",
+  scopes: "mawanda",
+  "Other messages": "Ujumbe mwingine",
+  "List and inspect sent messages in this project's Live environment.":
+    "Orodhesha na kagua ujumbe uliotumwa katika mazingira ya Live ya mradi huu.",
+  "Other inbound mail": "Barua nyingine zinazoingia",
+  "List and read inbound messages in this project's Live environment.":
+    "Orodhesha na soma barua zinazoingia katika mazingira ya Live ya mradi huu.",
+  "Search and list contacts and subscription status in this project.":
+    "Tafuta na orodhesha waasiliani na hali ya usajili katika mradi huu.",
+  "List and inspect bulk campaigns in this project.":
+    "Orodhesha na kagua kampeni nyingi katika mradi huu.",
+  "Inspect project domains and their SPF, DKIM, DMARC, and MX verification status.":
+    "Kagua vikoa vya mradi na hali yao ya uthibitishaji wa SPF, DKIM, DMARC, na MX.",
+  "Other projects": "Miradi mingine",
+  "List other projects that the signed-in member has access to.":
+    "Orodhesha miradi mingine ambayo mwanachama aliyeingia ana ufikiaji nayo.",
+  "The operator API": "API ya mwendeshaji",
+  "Read installation-wide platform health, queues, and open alerts (operators only).":
+    "Soma afya ya jukwaa lote, foleni, na arifa zilizo wazi (waendeshaji pekee).",
 };
