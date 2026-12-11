@@ -11,11 +11,19 @@ export type AgentWork = {
   created_at: string;
 };
 
+export type AgentStepTrace = {
+  tool: string;
+  scope: string;
+  summary?: string;
+  ok: boolean;
+};
+
 export type AgentReply = {
   type: string;
   text?: string;
   closed?: string[];
   sent?: { work_id: string; message_id: string }[];
+  steps?: AgentStepTrace[];
 };
 
 export type AgentTurn = {
@@ -54,27 +62,29 @@ export const AGENT_SCOPE_OPTIONS: AgentScopeOption[] = [
   {
     key: "messages",
     label: "Other messages",
-    description: "List and inspect sent messages in this project's Live environment.",
+    description:
+      "List, inspect, and cancel queued or scheduled sent messages in this project's Live environment.",
   },
   {
     key: "inbound",
     label: "Other inbound mail",
-    description: "List and read inbound messages in this project's Live environment.",
+    description: "List, read, and reply to inbound emails in this project's Live environment.",
   },
   {
     key: "contacts",
     label: "Contacts",
-    description: "Search and list contacts and subscription status in this project.",
+    description: "Search contacts and lists, and create or update contacts in this project.",
   },
   {
     key: "campaigns",
     label: "Campaigns",
-    description: "List and inspect bulk campaigns in this project.",
+    description: "List, inspect, and pause, resume, or cancel bulk campaigns in this project.",
   },
   {
     key: "domains",
     label: "Domains",
-    description: "Inspect project domains and their SPF, DKIM, DMARC, and MX verification status.",
+    description:
+      "Inspect project domains and their SPF, DKIM, DMARC, and MX verification status and required DNS records.",
   },
   {
     key: "projects",
@@ -107,12 +117,37 @@ export function kindLabel(kind: string, phrase: (text: string) => string) {
   return kind === "inbound" ? phrase("Inbound") : phrase("Sent message");
 }
 
+const TOOL_LABELS: Record<string, string> = {
+  get_agent_capabilities: "Check agent scopes",
+  list_messages: "List messages",
+  get_message: "Inspect message",
+  cancel_message: "Cancel message",
+  list_inbound: "List inbound mail",
+  get_inbound: "Read inbound mail",
+  reply_inbound: "Reply to inbound",
+  list_contacts: "Search contacts",
+  list_contact_lists: "List contact lists",
+  upsert_contact: "Save contact",
+  list_campaigns: "List campaigns",
+  get_campaign: "Inspect campaign",
+  campaign_action: "Update campaign",
+  list_domains: "List domains",
+  get_domain_dns: "Inspect domain DNS",
+  list_projects: "List projects",
+  operator_overview: "Platform health",
+  list_operator_alerts: "Operator alerts",
+  send_on_work: "Send reply",
+};
+
+export function toolLabel(tool: string, phrase: (text: string) => string) {
+  const label = TOOL_LABELS[tool];
+  return label ? phrase(label) : tool;
+}
+
 export function replyLead(reply: AgentReply, phrase: (text: string) => string) {
   switch (reply.type) {
     case "idle":
-      return phrase(
-        "Nothing is open yet. Enable scopes in Settings or attach a live message with +.",
-      );
+      return phrase("The agent is ready. Ask a question or enable scopes in Settings.");
     case "closed":
       return phrase("That item is outside the agent's current scope.");
     case "stopped":

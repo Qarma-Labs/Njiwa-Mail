@@ -151,4 +151,45 @@ export const swAgent: Record<string, string> = {
   "The operator API": "API ya mwendeshaji",
   "Read installation-wide platform health, queues, and open alerts (operators only).":
     "Soma afya ya jukwaa lote, foleni, na arifa zilizo wazi (waendeshaji pekee).",
+  "Agent steps": "Hatua za wakala",
+  "The agent is ready. Ask a question or enable scopes in Settings.":
+    "Wakala yuko tayari. Uliza swali au washa mawanda kwenye Mipangilio.",
+  "List, inspect, and cancel queued or scheduled sent messages in this project's Live environment.":
+    "Orodhesha, kagua, na ghairi ujumbe uliowekwa kwenye foleni au ulioratibiwa katika mazingira ya Live ya mradi huu.",
+  "List, read, and reply to inbound emails in this project's Live environment.":
+    "Orodhesha, soma, na jibu barua pepe zinazoingia katika mazingira ya Live ya mradi huu.",
+  "Search contacts and lists, and create or update contacts in this project.":
+    "Tafuta waasiliani na orodha, na unda au sasisha waasiliani katika mradi huu.",
+  "List, inspect, and pause, resume, or cancel bulk campaigns in this project.":
+    "Orodhesha, kagua, na sitisha, endeleza, au ghairi kampeni nyingi katika mradi huu.",
+  "Inspect project domains and their SPF, DKIM, DMARC, and MX verification status and required DNS records.":
+    "Kagua vikoa vya mradi na hali yao ya uthibitishaji wa SPF, DKIM, DMARC, na MX pamoja na rekodi za DNS zinazohitajika.",
+  "Choose which areas of this workspace the agent can read and act on. Write actions honor member roles, spend caps, and audit logs.":
+    "Chagua maeneo ya nafasi hii ya kazi ambayo wakala anaweza kusoma na kuchukua hatua. Vitendo vya kuandika huheshimu majukumu ya wanachama, vikomo vya matumizi, na kumbukumbu za ukaguzi.",
+  "Toggle scopes below to control what this agent can read and act on.":
+    "Washa au zima mawanda hapa chini kudhibiti kile wakala huyu anaweza kusoma na kufanya.",
+  "The agent is aware of these scopes. Ask a project admin to change them in Settings.":
+    "Wakala anajua mawanda haya. Omba msimamizi wa mradi ayabadilishe kwenye Mipangilio.",
+  "No scopes enabled yet · Configure in Settings":
+    "Hakuna mawanda yaliyowashwa bado · Sanidi kwenye Mipangilio",
+  "Check agent scopes": "Kagua mawanda ya wakala",
+  "List messages": "Orodhesha ujumbe",
+  "Inspect message": "Kagua ujumbe",
+  "Cancel message": "Ghairi ujumbe",
+  "List inbound mail": "Orodhesha barua zinazoingia",
+  "Read inbound mail": "Soma barua inayoingia",
+  "Reply to inbound": "Jibu barua inayoingia",
+  "Search contacts": "Tafuta waasiliani",
+  "List contact lists": "Orodhesha orodha za waasiliani",
+  "Save contact": "Hifadhi mwasiliani",
+  "List campaigns": "Orodhesha kampeni",
+  "Inspect campaign": "Kagua kampeni",
+  "Update campaign": "Sasisha kampeni",
+  "List domains": "Orodhesha vikoa",
+  "Inspect domain DNS": "Kagua DNS ya kikoa",
+  "List projects": "Orodhesha miradi",
+  "Platform health": "Afya ya jukwaa",
+  "Operator alerts": "Arifa za mwendeshaji",
+  "Send reply": "Tuma jibu",
+  Off: "Imezimwa",
 };

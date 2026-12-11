@@ -66,10 +66,11 @@ type AgentSent struct {
 
 // AgentReply is what the thread stores for the agent. Type selects the sentence the UI shows.
 type AgentReply struct {
-	Type   string      `json:"type"`
-	Text   string      `json:"text,omitempty"`
-	Closed []string    `json:"closed,omitempty"`
-	Sent   []AgentSent `json:"sent,omitempty"`
+	Type   string           `json:"type"`
+	Text   string           `json:"text,omitempty"`
+	Closed []string         `json:"closed,omitempty"`
+	Sent   []AgentSent      `json:"sent,omitempty"`
+	Steps  []AgentStepTrace `json:"steps,omitempty"`
 }
 
 // AgentTurn is one line in the thread.
@@ -276,42 +277,7 @@ func agentSystem(open []AgentWork) string {
 }
 
 func agentSystemWithScopes(open []AgentWork, scopes []string) string {
-	n := len(open)
-	if n > agentPromptWorks {
-		n = agentPromptWorks
-	}
-	slim := []agentContextWork{}
-	for _, w := range open[:n] {
-		slim = append(slim, agentContextWork{
-			ID: w.ID, Kind: w.Kind, ObjectID: w.ObjectID, Title: w.Title, Actions: w.Actions,
-			Counterparty: w.Counterparty, Detail: w.Detail, Missing: w.Missing,
-		})
-	}
-	raw, _ := json.Marshal(slim)
-	closed := agentClosedFor(scopes)
-	var b strings.Builder
-	b.WriteString("You are the AI agent for this Live Njiwa-Mail project. The member who is chatting stays accountable for anything you send. You may use only the open work below and the scoped tools provided to you. To send mail, call send_on_work with a work_id whose actions include send, and the text to send. You do not choose the recipient or the sender.\n\nOpen work:\n")
-	b.Write(raw)
-	if len(scopes) > 0 {
-		b.WriteString("\n\nEnabled scopes (use the matching tools when asked):\n")
-		for _, sc := range scopes {
-			b.WriteString("- ")
-			b.WriteString(sc)
-			b.WriteByte('\n')
-		}
-	}
-	if len(closed) > 0 {
-		b.WriteString("\n\nNot enabled for this agent:\n")
-		for _, c := range closed {
-			b.WriteString("- ")
-			b.WriteString(c)
-			b.WriteByte('\n')
-		}
-	}
-	if len(open) > agentPromptWorks {
-		fmt.Fprintf(&b, "\n%d further open items were not listed. Do not act on them.\n", len(open)-agentPromptWorks)
-	}
-	return b.String()
+	return agentBuildSystemPrompt(nil, nil, open, scopes, false, nil)
 }
 
 func agentHistoryText(role, body string) string {
@@ -737,38 +703,22 @@ func (s *Service) AgentQuickChat(ctx context.Context, sc *Scope, u *AdminUser, t
 	if len(history) == 0 {
 		return AgentReply{}, badRequest("write a message")
 	}
-	operator := u != nil && u.Operator
-	// Quick chat has only the enabled read/inspect tools (never send_on_work).
-	allTools := agentToolsFor(scopes, operator)
-	quickTools := make([]agentToolDef, 0, len(allTools))
-	for _, t := range allTools {
-		if t.Name != agentToolName {
-			quickTools = append(quickTools, t)
-		}
-	}
-	var sys strings.Builder
-	sys.WriteString("You are the quick-chat AI assistant for this Live Njiwa-Mail project. Keep answers concise and helpful.")
-	if len(scopes) > 0 {
-		sys.WriteString(" You may use the enabled workspace tools to inspect: " + strings.Join(scopes, ", ") + ".")
-	}
-	textOut, reason, err := agentRun(ctx, cred, sys.String(), history, agentHook{
-		Tools: quickTools,
+	harness := newAgentHarness(s, sc, u, scopes, nil, true)
+	textOut, reason, err := agentRun(ctx, cred, harness.systemPrompt(), history, agentHook{
+		Tools: harness.tools,
 		Record: func(in, out int) error {
 			return s.agentAddUsage(ctx, sc.EnvID, cred, in, out)
 		},
 		Blocked: func() (string, error) { return s.agentBlockReason(ctx, sc) },
 		Exec: func(name string, args map[string]any) string {
-			if res, handled := s.agentExecScopedTool(ctx, sc, u, scopes, name, args); handled {
-				return res
-			}
-			return "Unknown tool. Nothing was done."
+			return harness.exec(ctx, name, args)
 		},
 	})
 	if err != nil {
 		slog.Error("agent quick chat provider call failed", "provider", cred.Provider)
-		return AgentReply{Type: "error"}, nil
+		return AgentReply{Type: "error", Steps: harness.steps}, nil
 	}
-	reply := AgentReply{Type: "reply", Text: strings.TrimSpace(textOut)}
+	reply := AgentReply{Type: "reply", Text: strings.TrimSpace(textOut), Steps: harness.steps}
 	switch reason {
 	case "stopped":
 		reply.Type = "stopped"
@@ -843,9 +793,6 @@ func (s *Service) agentTurn(ctx context.Context, sc *Scope, u *AdminUser, text s
 			return AgentReply{Type: "closed", Closed: closed}, nil
 		}
 	}
-	if len(open) == 0 && len(scopes) == 0 {
-		return AgentReply{Type: "idle"}, nil
-	}
 	cred, ok, err := s.agentProvider(ctx)
 	if err != nil {
 		return AgentReply{}, err
@@ -862,68 +809,32 @@ func (s *Service) agentTurn(ctx context.Context, sc *Scope, u *AdminUser, text s
 	if err != nil {
 		return AgentReply{}, err
 	}
-	userID := ""
-	operator := false
-	if u != nil {
-		userID, operator = u.ID, u.Operator
-	}
-	var sent []AgentSent
-	var execErr error
-	sends := 0
-	textOut, reason, err := agentRun(ctx, cred, agentSystemWithScopes(open, scopes), history, agentHook{
-		Tools: agentToolsFor(scopes, operator),
+	harness := newAgentHarness(s, sc, u, scopes, open, false)
+	textOut, reason, err := agentRun(ctx, cred, harness.systemPrompt(), history, agentHook{
+		Tools: harness.tools,
 		Record: func(in, out int) error {
 			return s.agentAddUsage(ctx, sc.EnvID, cred, in, out)
 		},
 		Blocked: func() (string, error) { return s.agentBlockReason(ctx, sc) },
 		Exec: func(name string, args map[string]any) string {
-			if name == agentToolName {
-				if execErr != nil {
-					return "The send could not be recorded."
-				}
-				if sends >= 3 {
-					return "No further sends this turn."
-				}
-				workID, body, ok := agentToolFields(args)
-				if !ok || body == "" {
-					return "The send was not understood. Nothing was sent."
-				}
-				if len(body) > 8000 {
-					return "The text is too long. Nothing was sent."
-				}
-				id, msg, serr := s.agentSend(ctx, sc, userID, workID, body, open)
-				if serr != nil {
-					execErr = serr
-					return "The send could not be recorded."
-				}
-				if id == "" {
-					return msg
-				}
-				sends++
-				sent = append(sent, AgentSent{WorkID: workID, MessageID: id})
-				return "Sent. The message id is " + id + ". The recipient was the person on that work."
-			}
-			if res, handled := s.agentExecScopedTool(ctx, sc, u, scopes, name, args); handled {
-				return res
-			}
-			return "Unknown tool. Nothing was done."
+			return harness.exec(ctx, name, args)
 		},
 	})
 	if err != nil {
 		slog.Error("agent provider call failed", "provider", cred.Provider)
-		return AgentReply{Type: "error"}, nil
+		return AgentReply{Type: "error", Steps: harness.steps}, nil
 	}
-	if execErr != nil && len(sent) == 0 {
-		return AgentReply{}, execErr
+	if harness.execErr != nil && len(harness.sent) == 0 {
+		return AgentReply{}, harness.execErr
 	}
-	reply := AgentReply{Type: "reply", Text: strings.TrimSpace(textOut), Sent: sent}
+	reply := AgentReply{Type: "reply", Text: strings.TrimSpace(textOut), Sent: harness.sent, Steps: harness.steps}
 	switch reason {
 	case "stopped":
 		reply.Type = "stopped"
 	case "capped":
 		reply.Type = "capped"
 	}
-	if execErr != nil {
+	if harness.execErr != nil {
 		reply.Type = "error"
 	}
 	return reply, nil

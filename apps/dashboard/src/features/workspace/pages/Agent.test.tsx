@@ -26,7 +26,11 @@ const desk = {
     {
       id: "m2",
       role: "agent",
-      reply: { type: "reply", text: "All domains are verified." },
+      reply: {
+        type: "reply",
+        text: "All domains are verified.",
+        steps: [{ tool: "list_domains", scope: "domains", summary: "2 domains", ok: true }],
+      },
       created_at: "2026-12-10T12:01:01Z",
     },
   ],
@@ -63,6 +67,7 @@ it("renders the clean Linear-style agent chat without Work, Closed box, or setti
   wrap(<Agent />);
   expect(await screen.findByText("Summarize recent domain status")).toBeInTheDocument();
   expect(screen.getByText("All domains are verified.")).toBeInTheDocument();
+  expect(screen.getByText("List domains")).toBeInTheDocument();
   expect(screen.queryByText("Work")).not.toBeInTheDocument();
   expect(screen.queryByText("Give work")).not.toBeInTheDocument();
   expect(screen.queryByText("Closed to this agent")).not.toBeInTheDocument();
@@ -76,9 +81,13 @@ it("renders the floating bottom-right Agent quick-chat widget independently of m
       return { role: "developer", project: "demo", mode: "live" } as never;
     return { items: [] } as never;
   });
-  const send = vi
-    .spyOn(admin, "send")
-    .mockResolvedValue({ reply: { type: "reply", text: "Quick reply!" } } as never);
+  const send = vi.spyOn(admin, "send").mockResolvedValue({
+    reply: {
+      type: "reply",
+      text: "Quick reply!",
+      steps: [{ tool: "list_contacts", scope: "contacts", summary: "1 contact", ok: true }],
+    },
+  } as never);
   wrap(<AgentWidget />);
   fireEvent.click(screen.getByRole("button", { name: "Agent" }));
   expect(await screen.findByText("New chat")).toBeInTheDocument();
@@ -87,6 +96,7 @@ it("renders the floating bottom-right Agent quick-chat widget independently of m
   fireEvent.change(input, { target: { value: "Quick question" } });
   fireEvent.click(screen.getByRole("button", { name: "Send" }));
   expect(await screen.findByText("Quick reply!")).toBeInTheDocument();
+  expect(screen.getByText("Search contacts")).toBeInTheDocument();
   expect(send).toHaveBeenCalledWith("/w/demo/live/agent/quick", "POST", {
     messages: [{ role: "user", text: "Quick question" }],
   });

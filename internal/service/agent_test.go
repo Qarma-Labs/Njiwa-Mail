@@ -162,3 +162,55 @@ func TestAgentRunToolSchemaHasNoRecipient(t *testing.T) {
 		t.Fatal("system prompt was not sent")
 	}
 }
+
+func TestAgentHarnessScopeAndRolePolicy(t *testing.T) {
+	sc := &Scope{Project: "demo", Mode: "live", Role: MemberViewer}
+	viewer := &AdminUser{ID: "u1", Email: "viewer@example.org", Operator: false}
+	devSc := &Scope{Project: "demo", Mode: "live", Role: MemberDeveloper}
+	dev := &AdminUser{ID: "u2", Email: "dev@example.org", Operator: false}
+	op := &AdminUser{ID: "u3", Email: "op@example.org", Operator: true}
+
+	// Zero scopes: only core introspection tool is exposed, prompt lists disabled scopes.
+	h0 := newAgentHarness(nil, devSc, dev, nil, nil, false)
+	if len(h0.tools) != 1 || h0.tools[0].Name != "get_agent_capabilities" {
+		t.Fatalf("expected only get_agent_capabilities with 0 scopes, got %+v", h0.tools)
+	}
+	sys0 := h0.systemPrompt()
+	if !strings.Contains(sys0, `"enabled_scopes":[]`) || !strings.Contains(sys0, `"messages"`) || !strings.Contains(sys0, `"domains"`) {
+		t.Fatalf("system prompt not scope-aware: %s", sys0)
+	}
+	if strings.Contains(sys0, `"operator"`) {
+		t.Fatalf("non-operator prompt should not advertise operator scope in disabled_scopes: %s", sys0)
+	}
+
+	// Viewer with contacts + inbound scopes gets read tools only, no write tools.
+	hv := newAgentHarness(nil, sc, viewer, []string{"contacts", "inbound"}, nil, false)
+	for _, tool := range hv.tools {
+		if tool.Name == "upsert_contact" || tool.Name == "reply_inbound" {
+			t.Fatalf("viewer received mutating tool %s", tool.Name)
+		}
+	}
+	// Defense-in-depth: direct invocation of mutating tool by viewer is refused and traced.
+	msg := hv.exec(context.Background(), "upsert_contact", map[string]any{"email": "a@example.org"})
+	if !strings.Contains(msg, "developer or higher") || len(hv.steps) != 1 || hv.steps[0].OK {
+		t.Fatalf("viewer write not blocked: msg=%q steps=%+v", msg, hv.steps)
+	}
+
+	// Quick chat is strictly read-only even for an operator with all scopes enabled.
+	hq := newAgentHarness(nil, devSc, op, AgentScopes, nil, true)
+	for _, tool := range hq.tools {
+		if spec, ok := agentFindToolSpec(tool.Name); ok && spec.Mutates {
+			t.Fatalf("quick chat exposed mutating tool %s", tool.Name)
+		}
+	}
+	qmsg := hq.exec(context.Background(), "reply_inbound", map[string]any{"inbound_id": "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", "text": "hi"})
+	if !strings.Contains(qmsg, "read-only") || len(hq.steps) != 1 || hq.steps[0].OK {
+		t.Fatalf("quick chat write not blocked: msg=%q steps=%+v", qmsg, hq.steps)
+	}
+
+	// Disabled scope invocation returns actionable Settings guidance.
+	dmsg := h0.exec(context.Background(), "list_domains", map[string]any{})
+	if !strings.Contains(dmsg, "Settings -> AI Agent -> Agent scopes") || len(h0.steps) != 1 || h0.steps[0].OK {
+		t.Fatalf("disabled scope error not actionable: msg=%q steps=%+v", dmsg, h0.steps)
+	}
+}

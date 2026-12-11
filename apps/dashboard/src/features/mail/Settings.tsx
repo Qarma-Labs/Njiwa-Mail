@@ -291,7 +291,7 @@ function AgentSettingsSection() {
               <h3 className="font-semibold">{phrase("Agent scopes")}</h3>
               <p className="mt-1 text-xs text-muted-foreground">
                 {phrase(
-                  "Choose which areas of this workspace the agent may inspect. Sending email always requires an explicit work grant.",
+                  "Choose which areas of this workspace the agent can read and act on. Write actions honor member roles, spend caps, and audit logs.",
                 )}
               </p>
             </div>

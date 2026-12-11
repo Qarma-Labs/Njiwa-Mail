@@ -176,7 +176,7 @@ func agentRunOpenAI(ctx context.Context, cred agentCreds, system string, history
 	for _, m := range history {
 		conv = append(conv, oaiMsg{Role: m.Role, Content: m.Text})
 	}
-	for round := 0; round < 5; round++ {
+	for round := 0; round < 6; round++ {
 		step, err := agentOnceOpenAI(ctx, cred, "", conv, hook.Tools, 1200)
 		if err != nil {
 			return "", "", err
@@ -198,6 +198,9 @@ func agentRunOpenAI(ctx context.Context, cred agentCreds, system string, history
 		}
 		conv = append(conv, callMsg)
 		for _, c := range step.Calls {
+			if reason, berr := hook.Blocked(); berr != nil || reason != "" {
+				return step.Text, reason, berr
+			}
 			conv = append(conv, oaiMsg{Role: "tool", ToolCallID: c.ID, Content: hook.Exec(c.Name, c.Args)})
 		}
 	}
@@ -323,7 +326,7 @@ func agentRunAnthropic(ctx context.Context, cred agentCreds, system string, hist
 	for _, m := range history {
 		conv = append(conv, anthMsg{Role: m.Role, Content: m.Text})
 	}
-	for round := 0; round < 5; round++ {
+	for round := 0; round < 6; round++ {
 		step, err := agentOnceAnthropic(ctx, cred, system, conv, hook.Tools, 1200)
 		if err != nil {
 			return "", "", err
@@ -348,6 +351,9 @@ func agentRunAnthropic(ctx context.Context, cred agentCreds, system string, hist
 		conv = append(conv, anthMsg{Role: "assistant", Content: blocks})
 		var results []any
 		for _, c := range step.Calls {
+			if reason, berr := hook.Blocked(); berr != nil || reason != "" {
+				return step.Text, reason, berr
+			}
 			results = append(results, map[string]any{"type": "tool_result", "tool_use_id": c.ID, "content": hook.Exec(c.Name, c.Args)})
 		}
 		conv = append(conv, anthMsg{Role: "user", Content: results})

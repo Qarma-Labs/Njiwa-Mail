@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AlertCircle,
   ArrowUp,
   Check,
+  CheckCircle2,
   MessageSquare,
   MoreHorizontal,
   RotateCcw,
@@ -17,12 +19,48 @@ import { usePhrase } from "@/features/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { useWorkspace, useWsKey } from "../context";
 import { DataState, run, Time } from "../ui";
-import { AGENT_SCOPE_OPTIONS, replyLead, type AgentDesk, type AgentTurn } from "../agent-types";
+import {
+  AGENT_SCOPE_OPTIONS,
+  replyLead,
+  toolLabel,
+  type AgentDesk,
+  type AgentStepTrace,
+  type AgentTurn,
+} from "../agent-types";
+
+function StepBadges({ steps }: { steps: AgentStepTrace[] }) {
+  const phrase = usePhrase();
+  if (steps.length === 0) return null;
+  return (
+    <div className="mb-2 flex flex-wrap gap-1.5" aria-label={phrase("Agent steps")}>
+      {steps.map((step, i) => (
+        <span
+          key={`${step.tool}-${i}`}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]",
+            step.ok
+              ? "border-[var(--od-border)] bg-muted/50 text-muted-foreground"
+              : "border-destructive/30 bg-destructive/5 text-destructive",
+          )}
+        >
+          {step.ok ? (
+            <CheckCircle2 size={11} className="shrink-0 text-primary" aria-hidden />
+          ) : (
+            <AlertCircle size={11} className="shrink-0" aria-hidden />
+          )}
+          <span className="font-medium text-foreground">{toolLabel(step.tool, phrase)}</span>
+          {step.summary && <span className="opacity-80">· {step.summary}</span>}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function TurnRow({ turn }: { turn: AgentTurn }) {
   const phrase = usePhrase();
   const mine = turn.role === "member";
   const lead = turn.reply ? replyLead(turn.reply, phrase) : turn.body;
+  const steps = turn.reply?.steps ?? [];
   return (
     <div className={cn("flex flex-col gap-1", mine ? "items-end" : "items-start")}>
       <div
@@ -33,6 +71,7 @@ function TurnRow({ turn }: { turn: AgentTurn }) {
             : "border border-[var(--od-border)] bg-card text-foreground",
         )}
       >
+        {!mine && steps.length > 0 && <StepBadges steps={steps} />}
         {lead && <p className="whitespace-pre-wrap">{lead}</p>}
         {turn.reply?.sent && turn.reply.sent.length > 0 && (
           <div className="mt-2 space-y-1 border-t border-border/60 pt-2 text-xs text-muted-foreground">
@@ -56,6 +95,7 @@ export function Agent() {
   const key = useWsKey();
   const client = useQueryClient();
   const canWrite = info?.role === "developer" || info?.role === "admin" || info?.role === "owner";
+  const canManageScopes = info?.role === "admin" || info?.role === "owner";
   const q = useQuery({
     queryKey: key("agent"),
     queryFn: () => api.get<AgentDesk>("/agent"),
@@ -63,7 +103,14 @@ export function Agent() {
   const save = (desk: AgentDesk) => client.setQueryData(key("agent"), desk);
   return (
     <DataState q={q}>
-      {(desk) => <AgentCanvas desk={desk} canWrite={canWrite} onDesk={save} />}
+      {(desk) => (
+        <AgentCanvas
+          desk={desk}
+          canWrite={canWrite}
+          canManageScopes={canManageScopes}
+          onDesk={save}
+        />
+      )}
     </DataState>
   );
 }
@@ -71,10 +118,12 @@ export function Agent() {
 function AgentCanvas({
   desk,
   canWrite,
+  canManageScopes,
   onDesk,
 }: {
   desk: AgentDesk;
   canWrite: boolean;
+  canManageScopes: boolean;
   onDesk: (desk: AgentDesk) => void;
 }) {
   const phrase = usePhrase();
@@ -85,6 +134,9 @@ function AgentCanvas({
   const endRef = useRef<HTMLDivElement>(null);
 
   const scopes = desk.scopes ?? [];
+  const visibleScopeOptions = AGENT_SCOPE_OPTIONS.filter(
+    (opt) => !opt.operatorOnly || desk.operator,
+  );
   const capped = desk.spend_cap_micros > 0 && desk.usage_micros >= desk.spend_cap_micros;
   const blocked = desk.stopped || capped;
   const empty = desk.messages.length === 0;
@@ -114,6 +166,19 @@ function AgentCanvas({
       if (next) setText("");
       return next;
     });
+  };
+
+  const toggleScope = (scopeKey: string) => {
+    if (!canManageScopes || busy) return;
+    const nextScopes = scopes.includes(scopeKey)
+      ? scopes.filter((s) => s !== scopeKey)
+      : [...scopes, scopeKey];
+    void act(() =>
+      run(
+        () => api.send<AgentDesk>("/agent/scopes", "PUT", { scopes: nextScopes }),
+        phrase("Agent scopes saved."),
+      ),
+    );
   };
 
   const onComposerKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -165,14 +230,12 @@ function AgentCanvas({
             >
               <SlidersHorizontal size={13} aria-hidden />
               <span>{project}</span>
-              {scopes.length > 0 && (
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground">
-                  {scopes.length} {scopes.length === 1 ? phrase("scope") : phrase("scopes")}
-                </span>
-              )}
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-foreground">
+                {scopes.length} {scopes.length === 1 ? phrase("scope") : phrase("scopes")}
+              </span>
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-72 space-y-3 p-3 text-xs">
+          <PopoverContent align="start" className="w-80 space-y-3 p-3 text-xs">
             <div className="flex items-center justify-between">
               <p className="font-semibold text-foreground">{phrase("Active agent scopes")}</p>
               <Link
@@ -183,22 +246,64 @@ function AgentCanvas({
                 {phrase("Edit in Settings")}
               </Link>
             </div>
-            {scopes.length === 0 ? (
-              <p className="text-muted-foreground">
-                {phrase(
-                  "Only explicitly attached work items are visible. Enable broader scopes in Settings.",
-                )}
-              </p>
-            ) : (
-              <ul className="space-y-1.5">
-                {AGENT_SCOPE_OPTIONS.filter((o) => scopes.includes(o.key)).map((o) => (
-                  <li key={o.key} className="flex items-center gap-2 text-foreground">
-                    <Check size={13} className="text-primary" aria-hidden />
-                    <span>{phrase(o.label)}</span>
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              {canManageScopes
+                ? phrase("Toggle scopes below to control what this agent can read and act on.")
+                : phrase(
+                    "The agent is aware of these scopes. Ask a project admin to change them in Settings.",
+                  )}
+            </p>
+            <ul className="space-y-1">
+              {visibleScopeOptions.map((opt) => {
+                const enabled = scopes.includes(opt.key);
+                if (canManageScopes) {
+                  return (
+                    <li key={opt.key}>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => toggleScope(opt.key)}
+                        className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-muted disabled:opacity-50"
+                      >
+                        <span
+                          className={cn(
+                            "font-medium",
+                            enabled ? "text-foreground" : "text-muted-foreground",
+                          )}
+                        >
+                          {phrase(opt.label)}
+                        </span>
+                        <span
+                          className={cn(
+                            "flex size-4 items-center justify-center rounded border",
+                            enabled
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-[var(--od-border)] bg-background",
+                          )}
+                        >
+                          {enabled && <Check size={11} aria-hidden />}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                }
+                return (
+                  <li
+                    key={opt.key}
+                    className="flex items-center justify-between gap-2 rounded-lg px-2 py-1"
+                  >
+                    <span
+                      className={enabled ? "font-medium text-foreground" : "text-muted-foreground"}
+                    >
+                      {phrase(opt.label)}
+                    </span>
+                    <span className="text-[10px] text-muted-foreground">
+                      {enabled ? phrase("Enabled") : phrase("Off")}
+                    </span>
                   </li>
-                ))}
-              </ul>
-            )}
+                );
+              })}
+            </ul>
           </PopoverContent>
         </Popover>
 
@@ -238,6 +343,15 @@ function AgentCanvas({
               >
                 <Settings size={13} aria-hidden />
                 {phrase("Set up AI provider in Settings")}
+              </Link>
+            )}
+            {desk.provider_configured && !blocked && scopes.length === 0 && (
+              <Link
+                to={to("settings#agent-settings")}
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--od-border)] bg-card/80 px-4 py-1.5 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground"
+              >
+                <SlidersHorizontal size={13} aria-hidden />
+                {phrase("No scopes enabled yet · Configure in Settings")}
               </Link>
             )}
             {(desk.stopped || capped) && (

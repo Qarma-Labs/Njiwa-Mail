@@ -1,23 +1,24 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { ArrowRight, ArrowUp, Sparkles, X } from "lucide-react";
+import { AlertCircle, ArrowRight, ArrowUp, CheckCircle2, Sparkles, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BrandIcon } from "@/components/shared/BrandIcon";
 import { usePhrase } from "@/features/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { useWorkspace } from "./context";
 import { run } from "./ui";
-import { replyLead, type AgentReply } from "./agent-types";
+import { replyLead, toolLabel, type AgentReply, type AgentStepTrace } from "./agent-types";
 
 type QuickTurn = {
   id: string;
   role: "user" | "assistant";
   text: string;
+  steps?: AgentStepTrace[];
 };
 
 /**
  * Floating bottom-right quick-chat widget (Ctrl/Cmd+J).
  * Its conversation is completely independent of the main Agent workbench thread
- * and does not attach or mutate any work grants.
+ * and runs read-only scoped tools only.
  */
 export function AgentWidget() {
   const phrase = usePhrase();
@@ -74,6 +75,7 @@ export function AgentWidget() {
           id: `a-${Date.now()}`,
           role: "assistant",
           text: answer || phrase("The agent had nothing to add."),
+          steps: res.reply.steps,
         },
       ]);
     }
@@ -147,6 +149,34 @@ export function AgentWidget() {
                           : "border border-[var(--od-border)] bg-background/70 text-foreground",
                       )}
                     >
+                      {turn.role === "assistant" && turn.steps && turn.steps.length > 0 && (
+                        <div className="mb-1.5 flex flex-wrap gap-1">
+                          {turn.steps.map((step, idx) => (
+                            <span
+                              key={`${step.tool}-${idx}`}
+                              className={cn(
+                                "inline-flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[10px]",
+                                step.ok
+                                  ? "border-[var(--od-border)] bg-muted/50 text-muted-foreground"
+                                  : "border-destructive/30 bg-destructive/5 text-destructive",
+                              )}
+                            >
+                              {step.ok ? (
+                                <CheckCircle2
+                                  size={10}
+                                  className="shrink-0 text-primary"
+                                  aria-hidden
+                                />
+                              ) : (
+                                <AlertCircle size={10} className="shrink-0" aria-hidden />
+                              )}
+                              <span className="font-medium text-foreground">
+                                {toolLabel(step.tool, phrase)}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                       <p className="whitespace-pre-wrap">{turn.text}</p>
                     </div>
                   </div>

@@ -166,8 +166,8 @@ VALUES ($1,$2,$3,gen_random_uuid(),'ada@example.org','in@in.example','Ada <ada@e
 	e.must(err)
 	_, reply, err = e.svc.AgentSay(ctx, sc, uid, "What is open?", true)
 	e.must(err)
-	if reply.Type != "idle" || calls != sentCalls {
-		t.Fatalf("idle reply %+v calls %d", reply, calls)
+	if reply.Type != "reply" || calls != sentCalls+1 {
+		t.Fatalf("scope-aware reply with 0 scopes failed: %+v calls %d", reply, calls)
 	}
 
 	page := e.admOK(admin, "GET", "/admin/v1/w/sacas/live/agent", nil)
@@ -254,6 +254,127 @@ func TestAgentGrokAndScopedTools(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM agent_messages`); n != 0 {
 		t.Fatalf("quick chat polluted main agent_messages thread: %d", n)
+	}
+}
+
+// TestAgentScopedHarnessEndToEnd verifies that the agent is fully scope-aware with
+// 0 scopes enabled (never dead-ending with "idle"), executes scoped read/write tools
+// with step traces and audit logs, enforces project isolation, and keeps quick chat
+// strictly read-only.
+func TestAgentScopedHarnessEndToEnd(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	op := e.user("harness-op@njiwa.co.tz", "admin")
+	e.provision("mainproj")
+	e.provision("otherproj")
+
+	sc, err := e.svc.ResolveScope(ctx, "mainproj", "live")
+	e.must(err)
+	otherSc, err := e.svc.ResolveScope(ctx, "otherproj", "live")
+	e.must(err)
+	_, err = e.pool.Exec(ctx, `UPDATE sender_identities SET is_default=true WHERE environment_id=$1 AND email=$2`, sc.EnvID, liveFrom)
+	e.must(err)
+
+	ownInbound := "aaaaaaaa-1111-4222-8333-444444444444"
+	otherInbound := "bbbbbbbb-1111-4222-8333-444444444444"
+	enc, err := e.box.Seal([]byte("Need help with DNS"), []byte("inbound-text:"+ownInbound))
+	e.must(err)
+	_, err = e.pool.Exec(ctx, `INSERT INTO inbound_messages (id, project_id, environment_id, spool_id, envelope_from, envelope_to, header_from, subject, text_enc, raw_size, retention_expires_at)
+VALUES ($1,$2,$3,gen_random_uuid(),'client@example.org','in@in.example','Client <client@example.org>','DNS Help',$4,20, now() + interval '1 day')`,
+		ownInbound, sc.ProjectID, sc.EnvID, enc)
+	e.must(err)
+	_, err = e.pool.Exec(ctx, `INSERT INTO inbound_messages (id, project_id, environment_id, spool_id, envelope_from, envelope_to, header_from, subject, text_enc, raw_size, retention_expires_at)
+VALUES ($1,$2,$3,gen_random_uuid(),'secret@other.org','in@in.example','Secret <secret@other.org>','Other Project',NULL,20, now() + interval '1 day')`,
+		otherInbound, otherSc.ProjectID, otherSc.EnvID)
+	e.must(err)
+
+	e.admOK(op, "PUT", "/admin/v1/agent/provider", map[string]any{
+		"provider": "openai", "model": "gpt-4o-mini", "key": "sk-harness-secret-key", "input_usd": 0.15, "output_usd": 0.6,
+	})
+
+	// 1. With 0 scopes enabled, chatting still calls the LLM with a scope-aware manifest
+	// and can run get_agent_capabilities (no "idle" dead-end).
+	var zeroPrompt string
+	zeroCalls := 0
+	service.SetAgentRoundTripper(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		zeroCalls++
+		raw, _ := io.ReadAll(r.Body)
+		if zeroCalls == 1 {
+			zeroPrompt = string(raw)
+			body := `{"choices":[{"message":{"content":null,"tool_calls":[{"id":"c0","type":"function","function":{"name":"get_agent_capabilities","arguments":"{}"}}]}}],"usage":{"prompt_tokens":10,"completion_tokens":8}}`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+		}
+		body := `{"choices":[{"message":{"content":"No scopes are enabled yet. Enable scopes in Settings."}}],"usage":{"prompt_tokens":12,"completion_tokens":10}}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	}))
+	t.Cleanup(func() { service.SetAgentRoundTripper(nil) })
+
+	r0 := e.admOK(op, "POST", "/admin/v1/w/mainproj/live/agent/messages", map[string]any{"text": "What can you access?"})
+	if !strings.Contains(zeroPrompt, `\"enabled_scopes\":[]`) || !strings.Contains(zeroPrompt, `\"disabled_scopes\"`) {
+		t.Fatalf("missing scope manifest in prompt: %s", zeroPrompt)
+	}
+	if !strings.Contains(r0.Raw, "get_agent_capabilities") || strings.Contains(r0.Raw, `"type":"idle"`) {
+		t.Fatalf("expected step trace and no idle reply: %s", r0.Raw)
+	}
+
+	// 2. Enable contacts + inbound scopes; run upsert_contact and reply_inbound, and verify
+	// cross-project inbound reply is refused.
+	e.admOK(op, "PUT", "/admin/v1/w/mainproj/live/agent/scopes", map[string]any{"scopes": []string{"contacts", "inbound"}})
+	var toolOutputs []string
+	stepCalls := 0
+	service.SetAgentRoundTripper(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		stepCalls++
+		raw, _ := io.ReadAll(r.Body)
+		if stepCalls > 1 {
+			toolOutputs = append(toolOutputs, string(raw))
+		}
+		switch stepCalls {
+		case 1:
+			body := `{"choices":[{"message":{"content":null,"tool_calls":[{"id":"t1","type":"function","function":{"name":"upsert_contact","arguments":"{\"email\":\"newcontact@example.org\",\"name\":\"New Contact\"}"}},{"id":"t2","type":"function","function":{"name":"reply_inbound","arguments":"{\"inbound_id\":\"` + ownInbound + `\",\"text\":\"We checked your DNS.\"}"}},{"id":"t3","type":"function","function":{"name":"reply_inbound","arguments":"{\"inbound_id\":\"` + otherInbound + `\",\"text\":\"Should fail\"}"}}]}}],"usage":{"prompt_tokens":20,"completion_tokens":20}}`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+		default:
+			body := `{"choices":[{"message":{"content":"Saved contact and replied to client."}}],"usage":{"prompt_tokens":30,"completion_tokens":10}}`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+		}
+	}))
+
+	r1 := e.admOK(op, "POST", "/admin/v1/w/mainproj/live/agent/messages", map[string]any{"text": "Save newcontact@example.org and reply to DNS Help"})
+	if !strings.Contains(r1.Raw, "upsert_contact") || !strings.Contains(r1.Raw, "reply_inbound") {
+		t.Fatalf("missing tool step traces in desk: %s", r1.Raw)
+	}
+	if len(toolOutputs) == 0 || !strings.Contains(toolOutputs[0], "not in this live environment") {
+		t.Fatalf("cross-project inbound reply was not refused: %v", toolOutputs)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_log WHERE action='agent.tool.upsert_contact'`); n != 1 {
+		t.Fatalf("expected 1 upsert_contact audit log, got %d", n)
+	}
+	if n := e.count(`SELECT count(*) FROM audit_log WHERE action='agent.tool.reply_inbound'`); n != 1 {
+		t.Fatalf("expected 1 reply_inbound audit log, got %d", n)
+	}
+
+	// 3. Quick chat can list contacts (returning steps) but refuses upsert_contact.
+	qCalls := 0
+	var qToolSeen string
+	service.SetAgentRoundTripper(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		qCalls++
+		raw, _ := io.ReadAll(r.Body)
+		if qCalls == 1 {
+			body := `{"choices":[{"message":{"content":null,"tool_calls":[{"id":"q1","type":"function","function":{"name":"list_contacts","arguments":"{}"}},{"id":"q2","type":"function","function":{"name":"upsert_contact","arguments":"{\"email\":\"blocked@example.org\"}"}}]}}],"usage":{"prompt_tokens":10,"completion_tokens":10}}`
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+		}
+		qToolSeen = string(raw)
+		body := `{"choices":[{"message":{"content":"Found 1 contact; writes require the workbench."}}],"usage":{"prompt_tokens":15,"completion_tokens":10}}`
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+	}))
+
+	qRes := e.admOK(op, "POST", "/admin/v1/w/mainproj/live/agent/quick", map[string]any{
+		"messages": []map[string]string{{"role": "user", "text": "List contacts and add blocked@example.org"}},
+	})
+	if !strings.Contains(qToolSeen, "n***@example.org") || !strings.Contains(qToolSeen, "read-only in quick chat") {
+		t.Fatalf("quick chat tool enforcement unexpected: %s", qToolSeen)
+	}
+	if !strings.Contains(qRes.Raw, "list_contacts") {
+		t.Fatalf("quick chat response missing steps trace: %s", qRes.Raw)
 	}
 }
 
