@@ -232,6 +232,38 @@ func agentExcerpt(s string) string {
 	return strings.TrimSpace(clean(s, 1500))
 }
 
+// agentDefaultModels is used when the model field is left empty.
+var agentDefaultModels = map[string]string{
+	"openai":    "gpt-4o-mini",
+	"anthropic": "claude-sonnet-4-20250514",
+	"grok":      "grok-3-mini",
+	"gemini":    "gemini-4-hydrogen",
+}
+
+// agentModelPrices are list prices in USD per million tokens (input, output),
+// used to meter spend when the operator does not enter prices.
+var agentModelPrices = map[string][2]float64{
+	"gemini-4-hydrogen":        {1.5, 7.5},
+	"gemini-4-neon":            {3, 15},
+	"gemini-4-carbon":          {4, 20},
+	"gpt-4o-mini":              {0.15, 0.6},
+	"gpt-4o":                   {2.5, 10},
+	"claude-sonnet-4-20250514": {3, 15},
+	"grok-3-mini":              {0.3, 0.5},
+}
+
+var agentProviderFallbackPrices = map[string][2]float64{
+	"openai": {2.5, 10}, "anthropic": {3, 15}, "grok": {3, 15}, "gemini": {1.5, 7.5},
+}
+
+func agentDefaultPrice(provider, model string) (int64, int64) {
+	p, ok := agentModelPrices[model]
+	if !ok {
+		p = agentProviderFallbackPrices[provider]
+	}
+	return int64(p[0] * 1_000_000), int64(p[1] * 1_000_000)
+}
+
 func agentKeyOK(key string) bool {
 	key = strings.TrimSpace(key)
 	if len(key) < 8 || len(key) > 500 || strings.ContainsAny(key, " \t\r\n") {
@@ -1002,6 +1034,9 @@ func (s *Service) SaveAgentProvider(ctx context.Context, in AgentProviderIn) err
 		return badRequest("provider must be openai, anthropic, grok or gemini")
 	}
 	model := strings.TrimSpace(in.Model)
+	if model == "" {
+		model = agentDefaultModels[provider]
+	}
 	if !agentModelRe.MatchString(model) {
 		return badRequest("the model name is not valid")
 	}
@@ -1016,6 +1051,9 @@ func (s *Service) SaveAgentProvider(ctx context.Context, in AgentProviderIn) err
 	priceOut, err := agentPriceMicros(in.OutputUSD)
 	if err != nil {
 		return err
+	}
+	if priceIn == 0 && priceOut == 0 {
+		priceIn, priceOut = agentDefaultPrice(provider, model)
 	}
 	id, err := agentNewID()
 	if err != nil {

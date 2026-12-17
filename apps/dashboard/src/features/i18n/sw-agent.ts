@@ -34,15 +34,11 @@ export const swAgent: Record<string, string> = {
   "The agent had nothing to add.": "Wakala hakuwa na cha kuongeza.",
   "The key is stored sealed. It is never shown again.":
     "Ufunguo umehifadhiwa umefungwa. Hauonyeshwi tena.",
-  "Used to meter spend here. This is our price, not the provider invoice.":
-    "Inatumika kupima matumizi hapa. Hii ni bei yetu, si ankara ya mtoa huduma.",
   "Current key": "Ufunguo wa sasa",
   OpenAI: "OpenAI",
   Anthropic: "Anthropic",
   Model: "Modeli",
   "API key": "Ufunguo wa API",
-  "Input price per million tokens": "Bei ya ingizo kwa tokeni milioni",
-  "Output price per million tokens": "Bei ya pato kwa tokeni milioni",
   "Provider key saved.": "Ufunguo wa mtoa huduma umehifadhiwa.",
   "Save provider key": "Hifadhi ufunguo wa mtoa huduma",
   "The provider answered.": "Mtoa huduma amejibu.",

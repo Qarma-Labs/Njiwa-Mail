@@ -141,8 +141,6 @@ function AgentSettingsSection() {
   const [provider, setProvider] = useState("openai");
   const [model, setModel] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [inputUsd, setInputUsd] = useState("");
-  const [outputUsd, setOutputUsd] = useState("");
   const [cap, setCap] = useState("");
   const [scopes, setScopes] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -151,12 +149,6 @@ function AgentSettingsSection() {
     if (!desk) return;
     setProvider(desk.provider || "openai");
     setModel(desk.model || "");
-    setInputUsd(
-      desk.input_micros_per_million ? String(desk.input_micros_per_million / 1_000_000) : "",
-    );
-    setOutputUsd(
-      desk.output_micros_per_million ? String(desk.output_micros_per_million / 1_000_000) : "",
-    );
     setCap(desk.spend_cap_micros ? String(desk.spend_cap_micros / 1_000_000) : "");
     setScopes(desk.scopes ?? []);
   }, [desk]);
@@ -347,9 +339,6 @@ function AgentSettingsSection() {
                 <p className="mt-1 text-xs text-muted-foreground">
                   {phrase("The key is stored sealed. It is never shown again.")}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {phrase("Used to meter spend here. This is our price, not the provider invoice.")}
-                </p>
                 {desk.key_hint && (
                   <p className="mt-2 text-sm">
                     {phrase("Current key")}{" "}
@@ -361,9 +350,7 @@ function AgentSettingsSection() {
                 className="grid gap-3 sm:grid-cols-2"
                 onSubmit={async (e) => {
                   e.preventDefault();
-                  const input = inputUsd.trim() === "" ? 0 : Number(inputUsd);
-                  const output = outputUsd.trim() === "" ? 0 : Number(outputUsd);
-                  if (!Number.isFinite(input) || !Number.isFinite(output) || busy) return;
+                  if (busy) return;
                   setBusy(true);
                   const ok = await run(
                     () =>
@@ -371,8 +358,6 @@ function AgentSettingsSection() {
                         provider,
                         model: model.trim(),
                         key: apiKey,
-                        input_usd: input,
-                        output_usd: output,
                       }),
                     phrase("Provider key saved."),
                   );
@@ -414,22 +399,6 @@ function AgentSettingsSection() {
                     />
                   </Field>
                 </div>
-                <Field label={phrase("Input price per million tokens")}>
-                  <input
-                    className={inputClass}
-                    inputMode="decimal"
-                    value={inputUsd}
-                    onChange={(e) => setInputUsd(e.target.value)}
-                  />
-                </Field>
-                <Field label={phrase("Output price per million tokens")}>
-                  <input
-                    className={inputClass}
-                    inputMode="decimal"
-                    value={outputUsd}
-                    onChange={(e) => setOutputUsd(e.target.value)}
-                  />
-                </Field>
                 <div className="flex flex-wrap gap-2 sm:col-span-2">
                   <Button type="submit" disabled={busy}>
                     {phrase("Save provider key")}
