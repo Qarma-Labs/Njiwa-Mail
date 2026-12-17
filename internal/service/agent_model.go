@@ -71,10 +71,44 @@ type agentHook struct {
 
 type agentProviderError struct {
 	Status int
+	// Detail is the provider's own error message (never the key), shortened.
+	Detail string
+}
+
+// agentErrDetail pulls error.message out of a provider error body.
+func agentErrDetail(raw []byte) string {
+	var v struct {
+		Error json.RawMessage `json:"error"`
+	}
+	if json.Unmarshal(raw, &v) != nil || len(v.Error) == 0 {
+		if len(raw) > 200 {
+			raw = raw[:200]
+		}
+		return strings.TrimSpace(string(raw))
+	}
+	var e struct {
+		Message string `json:"message"`
+	}
+	msg := ""
+	if json.Unmarshal(v.Error, &e) == nil {
+		msg = e.Message
+	} else {
+		var s string
+		_ = json.Unmarshal(v.Error, &s)
+		msg = s
+	}
+	msg = strings.TrimSpace(msg)
+	if len(msg) > 240 {
+		msg = msg[:240]
+	}
+	return msg
 }
 
 func (e *agentProviderError) Error() string {
 	if e.Status > 0 {
+		if e.Detail != "" {
+			return fmt.Sprintf("provider status %d: %s", e.Status, e.Detail)
+		}
 		return fmt.Sprintf("provider status %d", e.Status)
 	}
 	return "provider"
@@ -274,7 +308,7 @@ func agentOnceOpenAI(ctx context.Context, cred agentCreds, system string, conv [
 		return agentStep{}, err
 	}
 	if status != http.StatusOK {
-		return agentStep{}, &agentProviderError{Status: status}
+		return agentStep{}, &agentProviderError{Status: status, Detail: agentErrDetail(raw)}
 	}
 	var resp struct {
 		Choices []struct {
@@ -410,7 +444,7 @@ func agentOnceAnthropic(ctx context.Context, cred agentCreds, system string, con
 		return agentStep{}, err
 	}
 	if status != http.StatusOK {
-		return agentStep{}, &agentProviderError{Status: status}
+		return agentStep{}, &agentProviderError{Status: status, Detail: agentErrDetail(raw)}
 	}
 	var resp struct {
 		Content []struct {

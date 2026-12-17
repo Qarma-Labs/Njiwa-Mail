@@ -747,7 +747,7 @@ func (s *Service) AgentQuickChat(ctx context.Context, sc *Scope, u *AdminUser, t
 		},
 	})
 	if err != nil {
-		slog.Error("agent quick chat provider call failed", "provider", cred.Provider)
+		slog.Error("agent quick chat provider call failed", "provider", cred.Provider, "err", err.Error())
 		return AgentReply{Type: "error", Steps: harness.steps}, nil
 	}
 	reply := AgentReply{Type: "reply", Text: strings.TrimSpace(textOut), Steps: harness.steps}
@@ -853,7 +853,7 @@ func (s *Service) agentTurn(ctx context.Context, sc *Scope, u *AdminUser, text s
 		},
 	})
 	if err != nil {
-		slog.Error("agent provider call failed", "provider", cred.Provider)
+		slog.Error("agent provider call failed", "provider", cred.Provider, "err", err.Error())
 		return AgentReply{Type: "error", Steps: harness.steps}, nil
 	}
 	if harness.execErr != nil && len(harness.sent) == 0 {
@@ -1092,13 +1092,16 @@ func (s *Service) TestAgentProvider(ctx context.Context) error {
 	}
 	inTok, outTok, err := agentPing(ctx, cred)
 	if err != nil {
-		slog.Error("agent provider test failed", "provider", cred.Provider)
+		slog.Error("agent provider test failed", "provider", cred.Provider, "err", err.Error())
 		msg := "The provider did not answer."
 		var pe *agentProviderError
 		if errors.As(err, &pe) && pe.Status > 0 {
 			msg = fmt.Sprintf("The provider did not answer (%d).", pe.Status)
+			if pe.Detail != "" {
+				msg = fmt.Sprintf("%s %s", msg, pe.Detail)
+			}
 		}
-		return &Error{Status: 502, Code: "provider_unreachable", Message: msg}
+		return &Error{Status: 422, Code: "provider_unreachable", Message: msg}
 	}
 	return s.agentAddUsage(ctx, "", cred, inTok, outTok)
 }
