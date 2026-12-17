@@ -104,7 +104,7 @@ export const AGENT_PROVIDER_DEFAULTS: Record<string, string> = {
   openai: "gpt-4o-mini",
   anthropic: "claude-sonnet-4-20250514",
   grok: "grok-3-mini",
-  gemini: "gemini-2.5-flash",
+  gemini: "gemini-4-hydrogen",
 };
 
 export function money(micros: number) {

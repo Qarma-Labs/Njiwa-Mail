@@ -44,6 +44,9 @@ type agentCall struct {
 	ID   string
 	Name string
 	Args map[string]any
+	// Extra is provider metadata that must be echoed back unchanged on the next
+	// request. Gemini puts its thought signature here (extra_content.google).
+	Extra json.RawMessage
 }
 
 type agentToolDef struct {
@@ -98,6 +101,15 @@ func defaultAgentTools(tools []agentToolDef) []agentToolDef {
 		Description: agentToolDesc,
 		Parameters:  agentToolParameters(),
 	}}
+}
+
+// agentMaxTokens is the reply cap. Gemini counts thinking tokens against it, and
+// Gemini 3 and 4 cannot turn thinking off, so it needs far more room.
+func agentMaxTokens(provider string) int {
+	if provider == "gemini" {
+		return 8192
+	}
+	return 1200
 }
 
 func agentOpenAIEndpoint(provider string) string {
@@ -181,7 +193,7 @@ func agentRunOpenAI(ctx context.Context, cred agentCreds, system string, history
 		conv = append(conv, oaiMsg{Role: m.Role, Content: m.Text})
 	}
 	for round := 0; round < 6; round++ {
-		step, err := agentOnceOpenAI(ctx, cred, "", conv, hook.Tools, 1200)
+		step, err := agentOnceOpenAI(ctx, cred, "", conv, hook.Tools, agentMaxTokens(cred.Provider))
 		if err != nil {
 			return "", "", err
 		}
@@ -198,7 +210,7 @@ func agentRunOpenAI(ctx context.Context, cred agentCreds, system string, history
 		callMsg := oaiMsg{Role: "assistant", Content: step.Text}
 		for _, c := range step.Calls {
 			raw, _ := json.Marshal(c.Args)
-			callMsg.ToolCalls = append(callMsg.ToolCalls, oaiCall{ID: c.ID, Type: "function", Function: oaiFn{Name: c.Name, Arguments: string(raw)}})
+			callMsg.ToolCalls = append(callMsg.ToolCalls, oaiCall{ID: c.ID, Type: "function", Function: oaiFn{Name: c.Name, Arguments: string(raw)}, ExtraContent: c.Extra})
 		}
 		conv = append(conv, callMsg)
 		for _, c := range step.Calls {
@@ -208,7 +220,7 @@ func agentRunOpenAI(ctx context.Context, cred agentCreds, system string, history
 			conv = append(conv, oaiMsg{Role: "tool", ToolCallID: c.ID, Content: hook.Exec(c.Name, c.Args)})
 		}
 	}
-	step, err := agentOnceOpenAI(ctx, cred, "", conv, nil, 1200)
+	step, err := agentOnceOpenAI(ctx, cred, "", conv, nil, agentMaxTokens(cred.Provider))
 	if err != nil {
 		return "", "", err
 	}
@@ -226,9 +238,10 @@ type oaiMsg struct {
 }
 
 type oaiCall struct {
-	ID       string `json:"id"`
-	Type     string `json:"type"`
-	Function oaiFn  `json:"function"`
+	ID           string          `json:"id"`
+	Type         string          `json:"type"`
+	Function     oaiFn           `json:"function"`
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 }
 
 type oaiFn struct {
@@ -268,8 +281,9 @@ func agentOnceOpenAI(ctx context.Context, cred agentCreds, system string, conv [
 			Message struct {
 				Content   json.RawMessage `json:"content"`
 				ToolCalls []struct {
-					ID       string `json:"id"`
-					Function struct {
+					ID           string          `json:"id"`
+					ExtraContent json.RawMessage `json:"extra_content"`
+					Function     struct {
 						Name      string          `json:"name"`
 						Arguments json.RawMessage `json:"arguments"`
 					} `json:"function"`
@@ -291,7 +305,7 @@ func agentOnceOpenAI(ctx context.Context, cred agentCreds, system string, conv [
 		if id == "" {
 			id = fmt.Sprintf("call_%d", i+1)
 		}
-		step.Calls = append(step.Calls, agentCall{ID: id, Name: c.Function.Name, Args: agentArgs(c.Function.Arguments)})
+		step.Calls = append(step.Calls, agentCall{ID: id, Name: c.Function.Name, Args: agentArgs(c.Function.Arguments), Extra: c.ExtraContent})
 	}
 	return step, nil
 }

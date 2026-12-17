@@ -214,3 +214,41 @@ func TestAgentHarnessScopeAndRolePolicy(t *testing.T) {
 		t.Fatalf("disabled scope error not actionable: msg=%q steps=%+v", dmsg, h0.steps)
 	}
 }
+
+type agentRTFunc func(*http.Request) (*http.Response, error)
+
+func (f agentRTFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// Gemini 3 and 4 reject a tool-call turn that drops extra_content.google.thought_signature.
+func TestAgentGeminiEchoesThoughtSignature(t *testing.T) {
+	defer SetAgentRoundTripper(nil)
+	var urls []string
+	var second string
+	SetAgentRoundTripper(agentRTFunc(func(r *http.Request) (*http.Response, error) {
+		urls = append(urls, r.URL.String())
+		body, _ := io.ReadAll(r.Body)
+		resp := `{"choices":[{"message":{"content":"done"}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`
+		if len(urls) == 1 {
+			resp = `{"choices":[{"message":{"content":null,"tool_calls":[{"id":"c1","type":"function","function":{"name":"x","arguments":"{}"},"extra_content":{"google":{"thought_signature":"SIG123"}}}]}}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`
+		} else {
+			second = string(body)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(resp)), Header: http.Header{}}, nil
+	}))
+	cred := agentCreds{Provider: "gemini", Model: "gemini-4-hydrogen", Key: "AIza-test-key"}
+	text, _, err := agentRun(context.Background(), cred, "sys", []agentMsg{{Role: "user", Text: "hi"}}, agentHook{
+		Tools:   []agentToolDef{{Name: "x", Parameters: map[string]any{"type": "object"}}},
+		Record:  func(int, int) error { return nil },
+		Blocked: func() (string, error) { return "", nil },
+		Exec:    func(string, map[string]any) string { return "ok" },
+	})
+	if err != nil || text != "done" {
+		t.Fatalf("run: %q %v", text, err)
+	}
+	if !strings.HasPrefix(urls[0], "https://generativelanguage.googleapis.com/v1beta/openai/") {
+		t.Fatalf("endpoint: %s", urls[0])
+	}
+	if !strings.Contains(second, `"thought_signature":"SIG123"`) {
+		t.Fatalf("signature not echoed: %s", second)
+	}
+}
