@@ -76,7 +76,15 @@ type agentProviderError struct {
 }
 
 // agentErrDetail pulls error.message out of a provider error body.
+// Gemini's OpenAI-compatible endpoint wraps errors in a JSON array ([{ "error": ... }]).
 func agentErrDetail(raw []byte) string {
+	trimmed := strings.TrimSpace(string(raw))
+	if strings.HasPrefix(trimmed, "[") {
+		var arr []json.RawMessage
+		if json.Unmarshal([]byte(trimmed), &arr) == nil && len(arr) > 0 {
+			raw = arr[0]
+		}
+	}
 	var v struct {
 		Error json.RawMessage `json:"error"`
 	}
@@ -210,7 +218,11 @@ func agentPing(ctx context.Context, cred agentCreds) (int, int, error) {
 	case "anthropic":
 		step, err = agentOnceAnthropic(ctx, cred, "Reply with the single word ready.", []anthMsg{{Role: "user", Content: "ready"}}, nil, 16)
 	case "openai", "grok", "gemini":
-		step, err = agentOnceOpenAI(ctx, cred, "Reply with the single word ready.", []oaiMsg{{Role: "user", Content: "ready"}}, nil, 16)
+		maxTok := 16
+		if cred.Provider == "gemini" {
+			maxTok = 256
+		}
+		step, err = agentOnceOpenAI(ctx, cred, "Reply with the single word ready.", []oaiMsg{{Role: "user", Content: "ready"}}, nil, maxTok)
 	default:
 		err = errors.New("provider")
 	}
