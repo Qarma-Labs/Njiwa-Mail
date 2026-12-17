@@ -105,6 +105,7 @@ export const swAgent: Record<string, string> = {
     "Sanidi mtoa huduma wa AI, kikomo cha matumizi, swichi ya kusimamisha, na mawanda ya nafasi ya kazi kwa wakala wa mradi huu.",
   "Edit in Settings": "Hariri kwenye Mipangilio",
   "Grok (xAI)": "Grok (xAI)",
+  "Gemini (Google)": "Gemini (Google)",
   "Loading agent settings…": "Inapakia mipangilio ya wakala…",
   "Manage in Settings": "Simamia kwenye Mipangilio",
   "Message UUID": "UUID ya ujumbe",

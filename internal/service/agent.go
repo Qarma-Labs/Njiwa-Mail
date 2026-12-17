@@ -998,8 +998,8 @@ func (s *Service) AgentProviderView(ctx context.Context) (map[string]any, error)
 // SaveAgentProvider seals one installation key and replaces any previous one.
 func (s *Service) SaveAgentProvider(ctx context.Context, in AgentProviderIn) error {
 	provider := strings.ToLower(strings.TrimSpace(in.Provider))
-	if provider != "openai" && provider != "anthropic" && provider != "grok" {
-		return badRequest("provider must be openai, anthropic or grok")
+	if provider != "openai" && provider != "anthropic" && provider != "grok" && provider != "gemini" {
+		return badRequest("provider must be openai, anthropic, grok or gemini")
 	}
 	model := strings.TrimSpace(in.Model)
 	if !agentModelRe.MatchString(model) {

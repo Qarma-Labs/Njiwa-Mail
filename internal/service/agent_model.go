@@ -16,6 +16,7 @@ import (
 const (
 	agentOpenAIURL    = "https://api.openai.com/v1/chat/completions"
 	agentGrokURL      = "https://api.x.ai/v1/chat/completions"
+	agentGeminiURL    = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 	agentAnthropicURL = "https://api.anthropic.com/v1/messages"
 	agentToolDesc     = "Send plain text to the person on one open work item whose actions include send. You do not choose the recipient or the sender."
 )
@@ -103,6 +104,9 @@ func agentOpenAIEndpoint(provider string) string {
 	if provider == "grok" {
 		return agentGrokURL
 	}
+	if provider == "gemini" {
+		return agentGeminiURL
+	}
 	return agentOpenAIURL
 }
 
@@ -146,7 +150,7 @@ func agentRun(ctx context.Context, cred agentCreds, system string, history []age
 	switch cred.Provider {
 	case "anthropic":
 		return agentRunAnthropic(ctx, cred, system, msgs, hook)
-	case "openai", "grok":
+	case "openai", "grok", "gemini":
 		return agentRunOpenAI(ctx, cred, system, msgs, hook)
 	default:
 		return "", "", errors.New("provider")
@@ -159,7 +163,7 @@ func agentPing(ctx context.Context, cred agentCreds) (int, int, error) {
 	switch cred.Provider {
 	case "anthropic":
 		step, err = agentOnceAnthropic(ctx, cred, "Reply with the single word ready.", []anthMsg{{Role: "user", Content: "ready"}}, nil, 16)
-	case "openai", "grok":
+	case "openai", "grok", "gemini":
 		step, err = agentOnceOpenAI(ctx, cred, "Reply with the single word ready.", []oaiMsg{{Role: "user", Content: "ready"}}, nil, 16)
 	default:
 		err = errors.New("provider")
