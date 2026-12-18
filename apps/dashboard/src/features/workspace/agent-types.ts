@@ -60,6 +60,12 @@ export type AgentScopeOption = {
 
 export const AGENT_SCOPE_OPTIONS: AgentScopeOption[] = [
   {
+    key: "sending",
+    label: "Send email",
+    description:
+      "List approved sender addresses and compose/send new Live emails to any recipient (requires developer+ role).",
+  },
+  {
     key: "messages",
     label: "Other messages",
     description:
@@ -194,6 +200,8 @@ const TOOL_LABELS: Record<string, string> = {
   get_chat_conversation: "Read chat conversation",
   list_members: "List members",
   list_api_keys: "List API keys",
+  list_senders: "List senders",
+  send_email: "Send email",
   send_on_work: "Send reply",
 };
 

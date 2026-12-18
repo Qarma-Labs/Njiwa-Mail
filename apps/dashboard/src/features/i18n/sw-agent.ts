@@ -144,6 +144,10 @@ export const swAgent: Record<string, string> = {
   "Read chat conversation": "Soma mazungumzo ya gumzo",
   "List members": "Orodhesha wanachama",
   "List API keys": "Orodhesha funguo za API",
+  "Send email": "Tuma barua pepe",
+  "List approved sender addresses and compose/send new Live emails to any recipient (requires developer+ role).":
+    "Orodhesha anwani za watumaji zilizoidhinishwa na andika/tuma barua pepe mpya za Live kwa mpokeaji yeyote (inahitaji jukumu la developer+).",
+  "List senders": "Orodhesha watumaji",
   "Loading agent settings…": "Inapakia mipangilio ya wakala…",
   "Manage in Settings": "Simamia kwenye Mipangilio",
   "Message UUID": "UUID ya ujumbe",

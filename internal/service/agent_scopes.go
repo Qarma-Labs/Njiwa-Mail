@@ -15,6 +15,7 @@ import (
 // a project admin (or installation operator, for "operator") can enable on the
 // project's live agent.
 var AgentScopes = []string{
+	"sending",
 	"messages",
 	"inbound",
 	"contacts",
@@ -32,6 +33,7 @@ var AgentScopes = []string{
 }
 
 var agentScopeAreaLabel = map[string]string{
+	"sending":        "sending new email",
 	"messages":       "other messages",
 	"inbound":        "other inbound mail",
 	"contacts":       "contacts",
@@ -49,6 +51,7 @@ var agentScopeAreaLabel = map[string]string{
 }
 
 var agentScopeDisplayName = map[string]string{
+	"sending":        "Send email",
 	"messages":       "Other messages",
 	"inbound":        "Other inbound mail",
 	"contacts":       "Contacts",
@@ -655,6 +658,43 @@ var agentScopedToolSpecs = []agentToolSpec{
 			"additionalProperties": false,
 		},
 	},
+	{
+		Name:           "list_senders",
+		Scope:          "sending",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List approved sender addresses configured for this Live environment, including which one is default.",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "send_email",
+		Scope:          "sending",
+		MinRole:        MemberDeveloper,
+		Mutates:        true,
+		AllowQuickChat: false,
+		Description:    "Compose and send a new email in this project's Live environment through the standard Njiwa-Mail send pipeline (sender approval, suppressions, quotas, audited). Uses the project's default Live sender if from is omitted. Provide text and/or html, and subject (unless template is provided). Only call when the member explicitly asks you to send the email.",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"to":       map[string]any{"type": "string", "description": "Recipient email address."},
+				"from":     map[string]any{"type": "string", "description": "Optional approved sender address; defaults to the project's default Live sender."},
+				"cc":       map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional CC email addresses."},
+				"reply_to": map[string]any{"type": "string", "description": "Optional Reply-To email address."},
+				"subject":  map[string]any{"type": "string", "description": "Email subject line."},
+				"text":     map[string]any{"type": "string", "description": "Plain-text email body."},
+				"html":     map[string]any{"type": "string", "description": "Optional HTML email body."},
+				"send_at":  map[string]any{"type": "string", "description": "Optional RFC3339 timestamp to schedule sending."},
+			},
+			"required":             []string{"to", "subject"},
+			"additionalProperties": false,
+		},
+	},
 }
 
 func normalizeAgentScopes(raw []string, operator bool) ([]string, error) {
@@ -843,9 +883,9 @@ func agentBuildSystemPrompt(sc *Scope, u *AdminUser, open []AgentWork, scopes []
 		b.WriteString("4. No workspace scopes are enabled yet. You can still answer Njiwa-Mail questions (such as email deliverability, SPF/DKIM/DMARC, or drafting email copy) or explain which Settings scopes to enable for live workspace access.\n")
 	}
 	if quickChat {
-		b.WriteString("5. Quick chat is read-only. If the user asks to send a reply, cancel a message, update a contact, or pause/cancel a campaign, explain that write actions are available in the main Agent workbench.\n")
+		b.WriteString("5. Quick chat is read-only. If the user asks to send an email, send a reply, cancel a message, update a contact, or pause/cancel a campaign, explain that write actions are available in the main Agent workbench.\n")
 	} else {
-		b.WriteString("5. Write tools require developer or higher role, are audited, and never let you pick arbitrary recipients for replies. Only call mutating tools when the member clearly asks for that action.\n")
+		b.WriteString("5. Write tools require developer or higher role and are audited. When the sending scope is enabled and send_email is active, you can send new emails to any recipient address the member specifies (through the standard Njiwa-Mail send pipeline with sender checks, suppressions, and quotas). Only call mutating tools (including send_email) when the member clearly asks you to perform that action now; if recipient, subject, or body is missing, ask first.\n")
 	}
 
 	if len(open) > 0 && !quickChat {
@@ -1552,6 +1592,79 @@ func (h *agentHarness) dispatch(ctx context.Context, spec agentToolSpec, args ma
 			return "Could not list API keys.", "query failed", false
 		}
 		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "API key", "API keys"), true
+
+	case "list_senders":
+		items, more, err := s.WSSenders(ctx, sc, Page{Limit: agentIntArg(args, "limit", 20, 30)})
+		if err != nil {
+			return "Could not list sender addresses.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "sender", "senders"), true
+
+	case "send_email":
+		to := strings.TrimSpace(agentStrArg(args, "to"))
+		subject := strings.TrimSpace(agentStrArg(args, "subject"))
+		text := strings.TrimSpace(agentStrArg(args, "text"))
+		html := strings.TrimSpace(agentStrArg(args, "html"))
+		from := strings.TrimSpace(agentStrArg(args, "from"))
+		if to == "" {
+			return "A recipient email address (to) is required.", "missing recipient", false
+		}
+		if subject == "" {
+			return "A subject line is required.", "missing subject", false
+		}
+		if text == "" && html == "" {
+			return "Provide text or html body content.", "missing body", false
+		}
+		if len(text) > 16000 || len(html) > 64000 {
+			return "Email body is too long. Nothing was sent.", "body too long", false
+		}
+		if from == "" {
+			err := s.Pool.QueryRow(ctx, `SELECT si.email FROM sender_identities si WHERE si.environment_id=$1 AND si.is_default AND si.disabled_at IS NULL
+ORDER BY (si.purpose='transactional') DESC, si.created_at LIMIT 1`, sc.EnvID).Scan(&from)
+			if errors.Is(err, db.ErrNoRows) {
+				return "No default sender is set for Live. Pass an approved from address or set a default sender in Sender addresses.", "no default sender", false
+			}
+			if err != nil {
+				h.execErr = unavailable("agent_sender", err)
+				return "Could not look up default sender. Nothing was sent.", "sender lookup failed", false
+			}
+		}
+		userID := ""
+		if u != nil {
+			userID = u.ID
+		}
+		in := ComposeInput{
+			From:    from,
+			To:      to,
+			CC:      agentStrSliceArg(args, "cc"),
+			ReplyTo: strings.TrimSpace(agentStrArg(args, "reply_to")),
+			Subject: subject,
+			Text:    text,
+			HTML:    html,
+			SendAt:  strings.TrimSpace(agentStrArg(args, "send_at")),
+		}
+		idemKey := agentIdemKey("send:"+to+":"+subject+":"+from, text+"\n"+html)
+		acc, err := s.Compose(ctx, sc, userID, idemKey, in)
+		if err != nil {
+			if e, ok := IsError(err); ok && e.Status < 500 {
+				msg := e.Message
+				if msg == "" {
+					msg = "The send was refused (" + e.Code + ")."
+				}
+				return msg, "send refused", false
+			}
+			h.execErr = err
+			return "Could not send email. Nothing was queued.", "send error", false
+		}
+		h.auditTool(ctx, "send_email", map[string]any{"message_id": acc.ID, "to": to, "from": from, "subject": subject})
+		h.sent = append(h.sent, AgentSent{MessageID: acc.ID})
+		return agentJSONResult(map[string]any{
+			"status":     "queued",
+			"message_id": acc.ID,
+			"from":       from,
+			"to":         to,
+			"subject":    subject,
+		}), "sent to " + to, true
 	}
 
 	return "Unknown tool. Nothing was done.", "unknown tool", false

@@ -28,6 +28,7 @@ const (
 
 // agentClosedAreas is what the agent is told it cannot open. The desk shows the same list.
 var agentClosedAreas = []string{
+	"sending new email",
 	"other messages",
 	"other inbound mail",
 	"contacts",
