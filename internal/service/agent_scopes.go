@@ -20,28 +20,49 @@ var AgentScopes = []string{
 	"contacts",
 	"campaigns",
 	"domains",
+	"templates",
+	"webhooks",
+	"deliverability",
+	"mailboxes",
+	"automations",
+	"channels",
+	"team",
 	"projects",
 	"operator",
 }
 
 var agentScopeAreaLabel = map[string]string{
-	"messages":  "other messages",
-	"inbound":   "other inbound mail",
-	"contacts":  "contacts",
-	"campaigns": "campaigns",
-	"domains":   "domains",
-	"projects":  "other projects",
-	"operator":  "the operator API",
+	"messages":       "other messages",
+	"inbound":        "other inbound mail",
+	"contacts":       "contacts",
+	"campaigns":      "campaigns",
+	"domains":        "domains",
+	"templates":      "templates & newsletters",
+	"webhooks":       "webhooks & deliveries",
+	"deliverability": "deliverability & suppressions",
+	"mailboxes":      "mailboxes & drafts",
+	"automations":    "automations & segments",
+	"channels":       "forms & live chat",
+	"team":           "members & API keys",
+	"projects":       "other projects",
+	"operator":       "the operator API",
 }
 
 var agentScopeDisplayName = map[string]string{
-	"messages":  "Other messages",
-	"inbound":   "Other inbound mail",
-	"contacts":  "Contacts",
-	"campaigns": "Campaigns",
-	"domains":   "Domains",
-	"projects":  "Other projects",
-	"operator":  "The operator API",
+	"messages":       "Other messages",
+	"inbound":        "Other inbound mail",
+	"contacts":       "Contacts",
+	"campaigns":      "Campaigns",
+	"domains":        "Domains",
+	"templates":      "Templates & newsletters",
+	"webhooks":       "Webhooks & deliveries",
+	"deliverability": "Deliverability & suppressions",
+	"mailboxes":      "Mailboxes & drafts",
+	"automations":    "Automations & segments",
+	"channels":       "Forms & live chat",
+	"team":           "Members & API keys",
+	"projects":       "Other projects",
+	"operator":       "The operator API",
 }
 
 const (
@@ -353,6 +374,287 @@ var agentScopedToolSpecs = []agentToolSpec{
 			"additionalProperties": false,
 		},
 	},
+	{
+		Name:           "list_templates",
+		Scope:          "templates",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List email templates in this project. Optional limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_newsletters",
+		Scope:          "templates",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List newsletter issues in this project. Optional limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "get_newsletter",
+		Scope:          "templates",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "Inspect one newsletter issue by ID.",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id": map[string]any{"type": "string"},
+			},
+			"required":             []string{"id"},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_webhooks",
+		Scope:          "webhooks",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List webhook endpoints configured in this Live environment. Optional limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_webhook_deliveries",
+		Scope:          "webhooks",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List recent webhook delivery attempts. Optional endpoint_id, state (pending, delivered, failed), and limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"endpoint_id": map[string]any{"type": "string"},
+				"state":       map[string]any{"type": "string"},
+				"limit":       map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_suppressions",
+		Scope:          "deliverability",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List suppressed recipient addresses in this Live environment. Optional source (hard_bounce, complaint, unsubscribe, manual) and limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"source": map[string]any{"type": "string"},
+				"limit":  map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_bounces",
+		Scope:          "deliverability",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List recorded bounce events. Optional type (hard, soft) and limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"type":  map[string]any{"type": "string"},
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_unsubscribes",
+		Scope:          "deliverability",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List unsubscribed recipients in this Live environment. Optional limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "check_recipients",
+		Scope:          "deliverability",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "Preflight-check up to 20 email addresses against suppressions and unsubscribes. Optional bulk (default false).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"emails": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+				"bulk":   map[string]any{"type": "boolean"},
+			},
+			"required":             []string{"emails"},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_mailboxes",
+		Scope:          "mailboxes",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List inbound mailboxes in this Live environment. Optional limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_blocked_senders",
+		Scope:          "mailboxes",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List blocked inbound sender addresses/domains in this Live environment.",
+		Parameters: map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_drafts",
+		Scope:          "mailboxes",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List saved email drafts in this Live environment. Optional limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_automation_rules",
+		Scope:          "automations",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List email automation rules configured in this Live environment.",
+		Parameters: map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_segments",
+		Scope:          "automations",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List dynamic audience segments in this Live environment.",
+		Parameters: map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_forms",
+		Scope:          "channels",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List web forms configured in this project.",
+		Parameters: map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_form_submissions",
+		Scope:          "channels",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List recent web form submissions. Optional form_id, state, and limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"form_id": map[string]any{"type": "string"},
+				"state":   map[string]any{"type": "string"},
+				"limit":   map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_chat_conversations",
+		Scope:          "channels",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List live chat conversations. Optional state (open, closed) and limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"state": map[string]any{"type": "string"},
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "get_chat_conversation",
+		Scope:          "channels",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "Read one live chat conversation and its messages by ID.",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"id": map[string]any{"type": "string"},
+			},
+			"required":             []string{"id"},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_members",
+		Scope:          "team",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List project members and their workspace roles.",
+		Parameters: map[string]any{
+			"type":                 "object",
+			"properties":           map[string]any{},
+			"additionalProperties": false,
+		},
+	},
+	{
+		Name:           "list_api_keys",
+		Scope:          "team",
+		MinRole:        MemberViewer,
+		AllowQuickChat: true,
+		Description:    "List API key prefixes and metadata (never raw secrets) for this Live environment. Optional limit (1-25).",
+		Parameters: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"limit": map[string]any{"type": "integer"},
+			},
+			"additionalProperties": false,
+		},
+	},
 }
 
 func normalizeAgentScopes(raw []string, operator bool) ([]string, error) {
@@ -534,15 +836,16 @@ func agentBuildSystemPrompt(sc *Scope, u *AdminUser, open []AgentWork, scopes []
 	b.WriteString("\n\n")
 
 	b.WriteString("Scope and safety rules:\n")
-	b.WriteString("1. Always answer questions about workspace data using your active tools. Never fabricate messages, inbound mail, contacts, campaigns, domains, DNS records, projects, or metrics.\n")
-	b.WriteString("2. You are fully scope-aware: if the user asks to inspect or act on an area whose scope is listed in disabled_scopes, explain clearly which scope is currently disabled (by name) and tell them a project admin can enable it in Settings -> AI Agent -> Agent scopes (or from the scope picker in the composer). Never mention attaching work with '+'.\n")
+	b.WriteString("1. STRICT DOMAIN BOUNDARY: You ONLY help with Njiwa-Mail and this workspace (live/inbound mail, drafting/improving emails & templates, email deliverability, SPF/DKIM/DMARC/DNS, contacts, campaigns, newsletters, webhooks, suppressions, bounces, mailboxes, automations, segments, forms, live chat, team members, API keys, and platform/operator health). If the user asks for anything unrelated (such as cooking recipes, general trivia, entertainment, personal advice, or unrelated coding/homework), DO NOT answer it. Politely decline in 1-2 short sentences in the user's language (English or Kiswahili) and offer to help with their Njiwa-Mail workspace instead.\n")
+	b.WriteString("2. Always answer questions about workspace data using your active tools. Never fabricate messages, inbound mail, contacts, campaigns, domains, DNS records, templates, webhooks, projects, or metrics.\n")
+	b.WriteString("3. You are fully scope-aware: if the user asks to inspect or act on an area whose scope is listed in disabled_scopes, explain clearly which scope is currently disabled (by name) and tell them a project admin can enable it in Settings -> AI Agent -> Agent scopes (or from the scope picker in the composer). Never mention attaching work with '+'.\n")
 	if len(scopes) == 0 && len(open) == 0 {
-		b.WriteString("3. No workspace scopes are enabled yet. You can still answer general questions about Njiwa-Mail, email deliverability (SPF/DKIM/DMARC), drafting copy, or explain which Settings scopes to enable for live workspace access.\n")
+		b.WriteString("4. No workspace scopes are enabled yet. You can still answer Njiwa-Mail questions (such as email deliverability, SPF/DKIM/DMARC, or drafting email copy) or explain which Settings scopes to enable for live workspace access.\n")
 	}
 	if quickChat {
-		b.WriteString("4. Quick chat is read-only. If the user asks to send a reply, cancel a message, update a contact, or pause/cancel a campaign, explain that write actions are available in the main Agent workbench.\n")
+		b.WriteString("5. Quick chat is read-only. If the user asks to send a reply, cancel a message, update a contact, or pause/cancel a campaign, explain that write actions are available in the main Agent workbench.\n")
 	} else {
-		b.WriteString("4. Write tools require developer or higher role, are audited, and never let you pick arbitrary recipients for replies. Only call mutating tools when the member clearly asks for that action.\n")
+		b.WriteString("5. Write tools require developer or higher role, are audited, and never let you pick arbitrary recipients for replies. Only call mutating tools when the member clearly asks for that action.\n")
 	}
 
 	if len(open) > 0 && !quickChat {
@@ -1081,6 +1384,174 @@ func (h *agentHarness) dispatch(ctx context.Context, spec agentToolSpec, args ma
 			return "Could not list operator alerts.", "query failed", false
 		}
 		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "alert", "alerts"), true
+
+	case "list_templates":
+		items, more, err := s.WSTemplates(ctx, sc, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list templates.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "template", "templates"), true
+
+	case "list_newsletters":
+		items, more, err := s.ListNewsletters(ctx, sc, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list newsletters.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "newsletter", "newsletters"), true
+
+	case "get_newsletter":
+		id := agentStrArg(args, "id")
+		if !uuidRe.MatchString(id) {
+			return "Invalid newsletter ID.", "invalid id", false
+		}
+		n, err := s.GetNewsletter(ctx, sc, id)
+		if err != nil {
+			return "Newsletter not found in this project.", "not found", false
+		}
+		return agentJSONResult(n), "newsletter " + id[:8], true
+
+	case "list_webhooks":
+		items, more, err := s.WSWebhooks(ctx, sc, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list webhooks.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "webhook", "webhooks"), true
+
+	case "list_webhook_deliveries":
+		endpointID := agentStrArg(args, "endpoint_id")
+		if endpointID != "" && !uuidRe.MatchString(endpointID) {
+			return "Invalid webhook endpoint ID.", "invalid id", false
+		}
+		items, more, err := s.WSDeliveries(ctx, sc, endpointID, agentStrArg(args, "state"), Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list webhook deliveries.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "delivery", "deliveries"), true
+
+	case "list_suppressions":
+		items, more, err := s.WSSuppressions(ctx, sc, agentStrArg(args, "source"), Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list suppressions.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "suppression", "suppressions"), true
+
+	case "list_bounces":
+		items, more, err := s.WSBounces(ctx, sc, agentStrArg(args, "type"), Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list bounces.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "bounce", "bounces"), true
+
+	case "list_unsubscribes":
+		items, more, err := s.WSUnsubscribes(ctx, sc, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list unsubscribes.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "unsubscribe", "unsubscribes"), true
+
+	case "check_recipients":
+		emails := agentStrSliceArg(args, "emails")
+		if len(emails) == 0 {
+			return "Provide at least one email address.", "invalid input", false
+		}
+		if len(emails) > 20 {
+			emails = emails[:20]
+		}
+		res, err := s.CheckRecipients(ctx, sc, emails, agentBoolArg(args, "bulk", false))
+		if err != nil {
+			return "Could not check recipients.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"results": res}), agentCountLabel(len(res), "recipient checked", "recipients checked"), true
+
+	case "list_mailboxes":
+		items, more, err := s.ListMailboxes(ctx, sc, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list mailboxes.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "mailbox", "mailboxes"), true
+
+	case "list_blocked_senders":
+		items, err := s.ListBlocked(ctx, sc)
+		if err != nil {
+			return "Could not list blocked senders.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items}), agentCountLabel(len(items), "blocked sender", "blocked senders"), true
+
+	case "list_drafts":
+		items, more, err := s.ListDraftsMail(ctx, sc, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list drafts.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "draft", "drafts"), true
+
+	case "list_automation_rules":
+		items, err := s.ListRules(ctx, sc)
+		if err != nil {
+			return "Could not list automation rules.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items}), agentCountLabel(len(items), "rule", "rules"), true
+
+	case "list_segments":
+		items, err := s.ListSegments(ctx, sc)
+		if err != nil {
+			return "Could not list segments.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items}), agentCountLabel(len(items), "segment", "segments"), true
+
+	case "list_forms":
+		items, err := s.ListForms(ctx, sc)
+		if err != nil {
+			return "Could not list forms.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items}), agentCountLabel(len(items), "form", "forms"), true
+
+	case "list_form_submissions":
+		formID := agentStrArg(args, "form_id")
+		if formID != "" && !uuidRe.MatchString(formID) {
+			return "Invalid form ID.", "invalid id", false
+		}
+		items, more, err := s.ListFormSubmissions(ctx, sc, FormSubmissionFilter{
+			FormID: formID,
+			State:  agentStrArg(args, "state"),
+		}, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list form submissions.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "submission", "submissions"), true
+
+	case "list_chat_conversations":
+		items, more, err := s.ListChatConversations(ctx, sc, ChatConversationFilter{
+			State: agentStrArg(args, "state"),
+		}, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list chat conversations.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "conversation", "conversations"), true
+
+	case "get_chat_conversation":
+		id := agentStrArg(args, "id")
+		if !uuidRe.MatchString(id) {
+			return "Invalid conversation ID.", "invalid id", false
+		}
+		conv, err := s.GetChatConversation(ctx, sc, id)
+		if err != nil {
+			return "Conversation not found in this project.", "not found", false
+		}
+		return agentJSONResult(conv), "conversation " + id[:8], true
+
+	case "list_members":
+		items, err := s.ListMembers(ctx, sc)
+		if err != nil {
+			return "Could not list project members.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items}), agentCountLabel(len(items), "member", "members"), true
+
+	case "list_api_keys":
+		items, more, err := s.WSKeys(ctx, sc, Page{Limit: agentIntArg(args, "limit", 15, 25)})
+		if err != nil {
+			return "Could not list API keys.", "query failed", false
+		}
+		return agentJSONResult(map[string]any{"items": items, "has_more": more}), agentCountLabel(len(items), "API key", "API keys"), true
 	}
 
 	return "Unknown tool. Nothing was done.", "unknown tool", false
