@@ -1,5 +1,7 @@
 import {
   createContext,
+  memo,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -54,6 +56,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { admin, AdminError } from "@/lib/admin-api";
 import { useAuth } from "@/features/auth/auth";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import {
   rememberWorkspace,
@@ -310,7 +313,7 @@ function SidebarPromoCard({
           aria-hidden
           className="mt-2.5 overflow-hidden rounded-xl border border-border/60 bg-gradient-to-br from-blue-100/80 via-indigo-50/70 to-sky-100/80 p-2.5 dark:from-blue-950/50 dark:via-indigo-950/40 dark:to-slate-900/60"
         >
-          <div className="rounded-lg border border-white/70 bg-background/85 p-2 shadow-xs backdrop-blur dark:border-white/10">
+          <div className="rounded-lg border border-border/60 bg-background p-2 dark:border-white/10">
             <div className="flex items-center gap-1.5 text-[10px] font-semibold text-foreground">
               <span className="grid size-4 place-items-center rounded bg-foreground text-[9px] text-background">
                 {initial}
@@ -336,7 +339,7 @@ function SidebarPromoCard({
   );
 }
 
-function Sidebar({
+const Sidebar = memo(function Sidebar({
   rail = "home",
   onCollapse,
   onNavigate,
@@ -527,7 +530,7 @@ function Sidebar({
       </div>
     </div>
   );
-}
+});
 
 // ---------------------------------------------------------------- global search
 
@@ -832,6 +835,17 @@ export function OrganizationName() {
   );
 }
 
+function RouteFocus() {
+  const { pathname: currentPath } = useLocation();
+  const firstPath = useRef(currentPath);
+  useEffect(() => {
+    if (firstPath.current === currentPath) return;
+    firstPath.current = currentPath;
+    document.getElementById("main")?.focus({ preventScroll: true });
+  }, [currentPath]);
+  return null;
+}
+
 function Shell() {
   const phrase = usePhrase();
   const { project, to } = useWorkspace();
@@ -839,6 +853,9 @@ function Shell() {
   const [rail, setRail] = useState<RailSection>("home");
   const [compact, setCompact] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const isMobile = useIsMobile();
+  const handleCollapse = useCallback(() => setCompact(true), []);
+  const handleCloseMobile = useCallback(() => setMobile(false), []);
   const [compose, setCompose] = useState<{
     open: boolean;
     prefill?: ComposePrefill;
@@ -849,17 +866,9 @@ function Shell() {
     [],
   );
   useEffect(() => rememberWorkspace(project), [project]);
-  // Screen readers and keyboard users: after navigating to another page, move focus
-  // to the page content so the new page is announced and tabbing starts there.
-  const { pathname: currentPath } = useLocation();
-  const firstPath = useRef(currentPath);
-  useEffect(() => {
-    if (firstPath.current === currentPath) return;
-    firstPath.current = currentPath;
-    document.getElementById("main")?.focus({ preventScroll: true });
-  }, [currentPath]);
   return (
     <ComposeContext.Provider value={composeCtx}>
+      <RouteFocus />
       <div className="min-h-screen bg-[var(--od-app-sidebar)] text-foreground">
         <a
           href="#main"
@@ -870,7 +879,7 @@ function Shell() {
         <aside
           aria-label={phrase("Workspace sidebar")}
           className={cn(
-            "fixed inset-y-0 left-0 z-20 hidden bg-[var(--od-app-sidebar)] transition-all md:flex",
+            "fixed inset-y-0 left-0 z-20 hidden bg-[var(--od-app-sidebar)] md:flex",
             compact ? "w-14" : "w-[18.5rem]",
           )}
         >
@@ -880,7 +889,7 @@ function Shell() {
               to={to("dashboard")}
               aria-label="Njiwa-Mail"
               title="Njiwa-Mail"
-              className="mb-1 flex size-9 items-center justify-center rounded-xl transition hover:bg-foreground/[0.06]"
+              className="mb-1 flex size-9 items-center justify-center rounded-xl transition-colors hover:bg-foreground/[0.06]"
             >
               <BrandIcon size={26} />
             </Link>
@@ -899,7 +908,7 @@ function Shell() {
                     navigate(to(defaultPath));
                   }}
                   className={cn(
-                    "grid size-10 place-items-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "grid size-10 place-items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     active
                       ? "bg-foreground/[0.08] text-foreground"
                       : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
@@ -914,19 +923,16 @@ function Shell() {
           {/* Contextual workspace sidebar */}
           {!compact && (
             <div className="flex w-60 flex-col overflow-hidden">
-              <Sidebar rail={rail} onCollapse={() => setCompact(true)} />
+              <Sidebar rail={rail} onCollapse={handleCollapse} />
             </div>
           )}
         </aside>
 
         <div
-          className={cn(
-            "min-h-screen transition-all md:py-2 md:pr-2",
-            compact ? "md:pl-14" : "md:pl-[18.5rem]",
-          )}
+          className={cn("min-h-screen md:py-2 md:pr-2", compact ? "md:pl-14" : "md:pl-[18.5rem]")}
         >
-          <div className="flex min-h-screen flex-col bg-background md:min-h-[calc(100vh-1rem)] md:overflow-clip md:rounded-2xl md:border md:border-border/70 md:shadow-xs">
-            <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-border/60 bg-background/95 px-3 backdrop-blur sm:px-6">
+          <div className="flex min-h-screen flex-col bg-background md:min-h-[calc(100vh-1rem)] md:rounded-2xl md:border md:border-border/70">
+            <header className="sticky top-0 z-10 flex h-14 items-center gap-2 border-b border-border/60 bg-background px-3 sm:px-6 md:rounded-t-2xl">
               <Sheet open={mobile} onOpenChange={setMobile}>
                 <Button
                   variant="ghost"
@@ -945,7 +951,7 @@ function Shell() {
                   <SheetDescription className="sr-only">
                     {phrase("Choose a page to navigate to.")}
                   </SheetDescription>
-                  <Sidebar rail="home" onNavigate={() => setMobile(false)} />
+                  <Sidebar rail="home" onNavigate={handleCloseMobile} />
                 </SheetContent>
               </Sheet>
               {compact && (
@@ -966,8 +972,12 @@ function Shell() {
                 <GlobalSearch />
                 <LanguageSwitcher />
                 <ThemeToggle />
-                <NotificationBell />
-                <UserMenu />
+                {(compact || isMobile) && (
+                  <>
+                    <NotificationBell />
+                    <UserMenu />
+                  </>
+                )}
               </div>
             </header>
             <main

@@ -1,4 +1,4 @@
-import { Suspense, type ReactNode } from "react";
+import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { createBrowserRouter, Link, Navigate, type RouteObject } from "react-router-dom";
 import Welcome from "@/features/welcome/Welcome";
 import { ProtectedRoute } from "@/features/auth/auth";
@@ -9,57 +9,109 @@ import { PageLoader } from "@/components/shared/Display";
 import { ErrorBoundary, NotFound } from "@/components/shared/RouteErrors";
 import { LegacyWorkspaceRoute, WorkspaceRoute } from "@/features/workspace/Layout";
 import { AppResolver, Checklist, Dashboard } from "@/features/workspace/pages/Overview";
-import {
-  CaptureDetail,
-  Inbox,
-  MessageDetail,
-  MessageLog,
-  Sandbox,
-  Scheduled,
-  Sent,
-  UnknownQueue,
-} from "@/features/workspace/pages/Mail";
-import { DnsGuide, DomainDetail, Domains } from "@/features/workspace/pages/Domains";
-import { Complaints, Mailboxes, Suppressions } from "@/features/workspace/pages/Workspace";
-import { Senders } from "@/features/workspace/pages/Senders";
-import { Tabbed } from "@/features/workspace/pages/CampaignTabs";
-import { ScheduledCampaigns } from "@/features/workspace/pages/ScheduledCampaigns";
-import { NewsletterEditor, Newsletters } from "@/features/workspace/pages/Newsletters";
-import { Templates } from "@/features/workspace/pages/Templates";
-import { Automations } from "@/features/workspace/pages/Automations";
-import { Agent } from "@/features/workspace/pages/Agent";
-import { Bulk, CampaignDetail, NewCampaign } from "@/features/workspace/pages/Bulk";
-import { ContactDetail, Contacts } from "@/features/workspace/pages/Audience";
-import { Members } from "@/features/workspace/pages/Members";
-import {
-  ChatAnalytics,
-  ChatConversations,
-  ChatSnippets,
-  ChatWidgets,
-} from "@/features/workspace/pages/Chat";
-import { CheckAddresses, RelayStatus } from "@/features/workspace/pages/Tools";
-import { FormFilters, FormInbox, Forms } from "@/features/workspace/pages/Forms";
-import { ApiDocs, ApiKeys, WebhookDetail, Webhooks } from "@/features/workspace/pages/Developers";
-import {
-  Alerts,
-  Analytics,
-  Audit,
-  MailServer,
-  Privacy,
-  Projects,
-  System,
-  Users,
-  SingleSignOn,
-  DailyReportEmail,
-} from "@/features/workspace/pages/Admin";
-import ProjectDetail from "@/features/mail/ProjectDetail";
-import SettingsPage from "@/features/mail/Settings";
-import Profile from "@/features/mail/Profile";
 import { Empty } from "@/features/workspace/ui";
-import { DomainClaims } from "@/features/installation/Claims";
-import { MtaQueue } from "@/features/installation/MtaQueue";
-import { MailHost } from "@/features/installation/MailHost";
 import { Setup, SetupGate } from "@/features/setup/Setup";
+
+function lazyNamed<T extends Record<string, unknown>, K extends keyof T>(
+  loader: () => Promise<T>,
+  name: K,
+) {
+  return lazy(async () => ({
+    default: (await loader())[name] as T[K] extends ComponentType<infer P>
+      ? ComponentType<P>
+      : ComponentType,
+  }));
+}
+
+const CaptureDetail = lazyNamed(() => import("@/features/workspace/pages/Mail"), "CaptureDetail");
+const Inbox = lazyNamed(() => import("@/features/workspace/pages/Mail"), "Inbox");
+const MessageDetail = lazyNamed(() => import("@/features/workspace/pages/Mail"), "MessageDetail");
+const MessageLog = lazyNamed(() => import("@/features/workspace/pages/Mail"), "MessageLog");
+const Sandbox = lazyNamed(() => import("@/features/workspace/pages/Mail"), "Sandbox");
+const Scheduled = lazyNamed(() => import("@/features/workspace/pages/Mail"), "Scheduled");
+const Sent = lazyNamed(() => import("@/features/workspace/pages/Mail"), "Sent");
+const UnknownQueue = lazyNamed(() => import("@/features/workspace/pages/Mail"), "UnknownQueue");
+
+const DnsGuide = lazyNamed(() => import("@/features/workspace/pages/Domains"), "DnsGuide");
+const DomainDetail = lazyNamed(() => import("@/features/workspace/pages/Domains"), "DomainDetail");
+const Domains = lazyNamed(() => import("@/features/workspace/pages/Domains"), "Domains");
+
+const Complaints = lazyNamed(() => import("@/features/workspace/pages/Workspace"), "Complaints");
+const Mailboxes = lazyNamed(() => import("@/features/workspace/pages/Workspace"), "Mailboxes");
+const Suppressions = lazyNamed(
+  () => import("@/features/workspace/pages/Workspace"),
+  "Suppressions",
+);
+const Senders = lazyNamed(() => import("@/features/workspace/pages/Senders"), "Senders");
+const Tabbed = lazyNamed(() => import("@/features/workspace/pages/CampaignTabs"), "Tabbed");
+const ScheduledCampaigns = lazyNamed(
+  () => import("@/features/workspace/pages/ScheduledCampaigns"),
+  "ScheduledCampaigns",
+);
+const NewsletterEditor = lazyNamed(
+  () => import("@/features/workspace/pages/Newsletters"),
+  "NewsletterEditor",
+);
+const Newsletters = lazyNamed(
+  () => import("@/features/workspace/pages/Newsletters"),
+  "Newsletters",
+);
+const Templates = lazyNamed(() => import("@/features/workspace/pages/Templates"), "Templates");
+const Automations = lazyNamed(
+  () => import("@/features/workspace/pages/Automations"),
+  "Automations",
+);
+const Agent = lazyNamed(() => import("@/features/workspace/pages/Agent"), "Agent");
+const Bulk = lazyNamed(() => import("@/features/workspace/pages/Bulk"), "Bulk");
+const CampaignDetail = lazyNamed(() => import("@/features/workspace/pages/Bulk"), "CampaignDetail");
+const NewCampaign = lazyNamed(() => import("@/features/workspace/pages/Bulk"), "NewCampaign");
+const ContactDetail = lazyNamed(
+  () => import("@/features/workspace/pages/Audience"),
+  "ContactDetail",
+);
+const Contacts = lazyNamed(() => import("@/features/workspace/pages/Audience"), "Contacts");
+const Members = lazyNamed(() => import("@/features/workspace/pages/Members"), "Members");
+const ChatAnalytics = lazyNamed(() => import("@/features/workspace/pages/Chat"), "ChatAnalytics");
+const ChatConversations = lazyNamed(
+  () => import("@/features/workspace/pages/Chat"),
+  "ChatConversations",
+);
+const ChatSnippets = lazyNamed(() => import("@/features/workspace/pages/Chat"), "ChatSnippets");
+const ChatWidgets = lazyNamed(() => import("@/features/workspace/pages/Chat"), "ChatWidgets");
+const CheckAddresses = lazyNamed(
+  () => import("@/features/workspace/pages/Tools"),
+  "CheckAddresses",
+);
+const RelayStatus = lazyNamed(() => import("@/features/workspace/pages/Tools"), "RelayStatus");
+const FormFilters = lazyNamed(() => import("@/features/workspace/pages/Forms"), "FormFilters");
+const FormInbox = lazyNamed(() => import("@/features/workspace/pages/Forms"), "FormInbox");
+const Forms = lazyNamed(() => import("@/features/workspace/pages/Forms"), "Forms");
+const ApiDocs = lazyNamed(() => import("@/features/workspace/pages/Developers"), "ApiDocs");
+const ApiKeys = lazyNamed(() => import("@/features/workspace/pages/Developers"), "ApiKeys");
+const WebhookDetail = lazyNamed(
+  () => import("@/features/workspace/pages/Developers"),
+  "WebhookDetail",
+);
+const Webhooks = lazyNamed(() => import("@/features/workspace/pages/Developers"), "Webhooks");
+const Alerts = lazyNamed(() => import("@/features/workspace/pages/Admin"), "Alerts");
+const Analytics = lazyNamed(() => import("@/features/workspace/pages/Admin"), "Analytics");
+const Audit = lazyNamed(() => import("@/features/workspace/pages/Admin"), "Audit");
+const MailServer = lazyNamed(() => import("@/features/workspace/pages/Admin"), "MailServer");
+const Privacy = lazyNamed(() => import("@/features/workspace/pages/Admin"), "Privacy");
+const Projects = lazyNamed(() => import("@/features/workspace/pages/Admin"), "Projects");
+const System = lazyNamed(() => import("@/features/workspace/pages/Admin"), "System");
+const Users = lazyNamed(() => import("@/features/workspace/pages/Admin"), "Users");
+const SingleSignOn = lazyNamed(() => import("@/features/workspace/pages/Admin"), "SingleSignOn");
+const DailyReportEmail = lazyNamed(
+  () => import("@/features/workspace/pages/Admin"),
+  "DailyReportEmail",
+);
+const ProjectDetail = lazy(() => import("@/features/mail/ProjectDetail"));
+const SettingsPage = lazy(() => import("@/features/mail/Settings"));
+const Profile = lazy(() => import("@/features/mail/Profile"));
+const DomainClaims = lazyNamed(() => import("@/features/installation/Claims"), "DomainClaims");
+const MtaQueue = lazyNamed(() => import("@/features/installation/MtaQueue"), "MtaQueue");
+const MailHost = lazyNamed(() => import("@/features/installation/MailHost"), "MailHost");
 
 const page = (el: ReactNode) => <Suspense fallback={<PageLoader />}>{el}</Suspense>;
 
