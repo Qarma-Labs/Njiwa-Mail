@@ -266,7 +266,9 @@ jobs:
           for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8080/health/ready && ok=1 && break; sleep 2; done
           [ -n "$ok" ] || { docker compose logs; exit 1; }
           # No user is created here: the first spec runs the first-run setup in the browser.
-          curl -fsS -o /dev/null http://127.0.0.1:3000/login
+          fok=""
+          for i in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:3000/login && fok=1 && break; sleep 1; done
+          [ -n "$fok" ] || { docker compose logs frontend; exit 1; }
       - run: npm ci
         working-directory: apps/dashboard
       - run: npx playwright install --with-deps chromium
