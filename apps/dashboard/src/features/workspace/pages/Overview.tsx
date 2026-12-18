@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   Ban,
+  BookOpen,
   CalendarClock,
   CheckCircle2,
   Circle,
@@ -15,6 +16,9 @@ import {
   MessageSquareWarning,
   Plus,
   Send,
+  Signal,
+  Sparkles,
+  Users,
   Webhook,
   type LucideIcon,
 } from "lucide-react";
@@ -185,7 +189,10 @@ export function Dashboard() {
       </div>
       <DataState q={q} rows={4}>
         {(d) => (
-          <div className="space-y-6">
+          <div className="space-y-8">
+            <SuggestionsStrip />
+            <ActiveLifecycles overview={d} />
+            <AssignedQueue overview={d} />
             <KpiGroup
               title={phrase("Sending")}
               cards={[
@@ -261,6 +268,220 @@ export function Dashboard() {
 }
 
 // ---------------------------------------------------------------- dashboard widgets
+
+function ProgressRing({ pct, danger }: { pct: number; danger?: boolean }) {
+  const clamped = Math.max(8, Math.min(100, pct));
+  const r = 10;
+  const c = 2 * Math.PI * r;
+  const offset = c - (clamped / 100) * c;
+  return (
+    <svg width="26" height="26" viewBox="0 0 26 26" aria-hidden className="-rotate-90 shrink-0">
+      <circle
+        cx="13"
+        cy="13"
+        r={r}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        className="text-border"
+      />
+      <circle
+        cx="13"
+        cy="13"
+        r={r}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={offset}
+        className={danger ? "text-red-500" : "text-blue-600 dark:text-blue-400"}
+      />
+    </svg>
+  );
+}
+
+function SuggestionsStrip() {
+  const phrase = usePhrase();
+  const { to } = useWorkspace();
+  const items = [
+    {
+      title: "Verify sending domains and DNS records",
+      to: to("domains"),
+      icon: BookOpen,
+    },
+    {
+      title: "Ask the AI Agent about live mail",
+      to: to("agent"),
+      icon: Sparkles,
+    },
+    {
+      title: "Invite or manage workspace members",
+      to: to("members"),
+      icon: Users,
+    },
+  ];
+  return (
+    <section aria-label={phrase("Suggestions")}>
+      <h2 className="mb-3 text-sm font-semibold text-foreground">{phrase("Suggestions")}</h2>
+      <div className="grid divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {items.map(({ title, to: href, icon: Icon }) => (
+          <Link
+            key={title}
+            to={href}
+            className="group flex flex-col gap-3.5 p-5 transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <span className="grid size-8 place-items-center rounded-lg bg-muted text-foreground/80">
+              <Icon size={16} aria-hidden />
+            </span>
+            <span className="text-sm font-medium leading-snug text-foreground group-hover:text-primary">
+              {phrase(title)}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function ActiveLifecycles({ overview: d }: { overview: Overview }) {
+  const phrase = usePhrase();
+  const { to } = useWorkspace();
+  const issues = d.hard_bounces_7d + d.complaints_7d + d.unknown;
+  const deliveryRisk = issues > 0;
+  const deliveryPct =
+    d.submitted_24h > 0
+      ? Math.round(((d.submitted_24h - Math.min(d.submitted_24h, issues)) / d.submitted_24h) * 100)
+      : 100;
+  const webhookRisk = d.webhook_failed > 0;
+  const cards = [
+    {
+      title: "Outbound delivery",
+      subtitle: `${d.submitted_24h.toLocaleString()} ${phrase("submitted in 24h")}`,
+      status: deliveryRisk ? "At risk" : "On track",
+      risk: deliveryRisk,
+      pct: deliveryPct,
+      icon: Send,
+      href: to("sent"),
+    },
+    {
+      title: "Inbox & replies",
+      subtitle: `${d.unread.toLocaleString()} ${phrase("unread messages")}`,
+      status: d.unread > 10 ? "At risk" : "On track",
+      risk: d.unread > 10,
+      pct: d.unread === 0 ? 100 : Math.max(20, 100 - d.unread * 5),
+      icon: Inbox,
+      href: to("inbox"),
+    },
+    {
+      title: "Webhooks & campaigns",
+      subtitle: `${d.active_campaigns.toLocaleString()} ${phrase("active campaigns")}`,
+      status: webhookRisk ? "At risk" : "On track",
+      risk: webhookRisk,
+      pct: webhookRisk ? 30 : 88,
+      icon: Webhook,
+      href: to(webhookRisk ? "webhooks" : "contacts"),
+    },
+  ];
+  return (
+    <section aria-label={phrase("Active lifecycles")}>
+      <h2 className="mb-3 text-sm font-semibold text-foreground">{phrase("Active lifecycles")}</h2>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {cards.map((c) => {
+          const Icon = c.icon;
+          return (
+            <Link
+              key={c.title}
+              to={c.href}
+              className="flex flex-col justify-between gap-4 rounded-2xl border border-border/80 bg-card p-5 transition hover:border-border hover:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="grid size-10 place-items-center rounded-full bg-muted text-foreground/85">
+                  <Icon size={18} aria-hidden />
+                </span>
+                <ProgressRing pct={c.pct} danger={c.risk} />
+              </div>
+              <div>
+                <p className="text-[15px] font-semibold text-foreground">{phrase(c.title)}</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">{c.subtitle}</p>
+              </div>
+              <div>
+                <span
+                  className={cn(
+                    "inline-flex items-center rounded-md px-2.5 py-1 text-xs font-medium",
+                    c.risk
+                      ? "bg-red-500/12 text-red-700 dark:text-red-300"
+                      : "bg-blue-500/12 text-blue-700 dark:text-blue-300",
+                  )}
+                >
+                  {phrase(c.status)}
+                </span>
+              </div>
+            </Link>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function AssignedQueue({ overview: d }: { overview: Overview }) {
+  const phrase = usePhrase();
+  const { to } = useWorkspace();
+  const rows = [
+    {
+      code: "MAIL-IN",
+      title: "Review unread inbox messages",
+      count: d.unread,
+      href: to("inbox?unread=1"),
+    },
+    {
+      code: "MAIL-QU",
+      title: "Inspect queued and scheduled deliveries",
+      count: d.queue_depth + d.scheduled,
+      href: to("messages?state=queued"),
+    },
+    {
+      code: "MAIL-WH",
+      title: "Resolve failed webhook deliveries",
+      count: d.webhook_failed,
+      href: to("webhooks"),
+    },
+    {
+      code: "MAIL-BN",
+      title: "Check hard bounces and complaints",
+      count: d.hard_bounces_7d + d.complaints_7d,
+      href: to("suppressions?source=hard_bounce"),
+    },
+  ];
+  return (
+    <section aria-label={phrase("Action queue")}>
+      <h2 className="mb-3 text-sm font-semibold text-foreground">{phrase("Action queue")}</h2>
+      <div className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/80 bg-card">
+        {rows.map((r) => (
+          <Link
+            key={r.code}
+            to={r.href}
+            className="flex items-center gap-3.5 px-4 py-3.5 text-sm transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          >
+            <Signal size={15} className="shrink-0 text-foreground/75" aria-hidden />
+            <span className="w-20 shrink-0 font-mono text-xs text-muted-foreground">{r.code}</span>
+            <span
+              className="size-4 shrink-0 rounded-full border-[3px] border-blue-600 dark:border-blue-400"
+              aria-hidden
+            />
+            <span className="min-w-0 flex-1 truncate font-medium text-foreground">
+              {phrase(r.title)}
+            </span>
+            <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              {r.count.toLocaleString()}
+            </span>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 type Tone = "success" | "primary" | "warning" | "danger" | "neutral";
 
