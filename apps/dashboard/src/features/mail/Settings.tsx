@@ -378,6 +378,7 @@ function AgentSettingsSection() {
                     <option value="anthropic">{phrase("Anthropic")}</option>
                     <option value="grok">{phrase("Grok (xAI)")}</option>
                     <option value="gemini">{phrase("Gemini (Google)")}</option>
+                    <option value="subq">{phrase("SubQ (Savant)")}</option>
                   </select>
                 </Field>
                 <Field label={phrase("Model")}>

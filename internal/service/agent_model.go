@@ -17,6 +17,7 @@ const (
 	agentOpenAIURL    = "https://api.openai.com/v1/chat/completions"
 	agentGrokURL      = "https://api.x.ai/v1/chat/completions"
 	agentGeminiURL    = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+	agentSubQURL      = "https://api.subq.ai/v1/chat/completions"
 	agentAnthropicURL = "https://api.anthropic.com/v1/messages"
 	agentToolDesc     = "Send plain text to the person on one open work item whose actions include send. You do not choose the recipient or the sender."
 )
@@ -148,20 +149,23 @@ func defaultAgentTools(tools []agentToolDef) []agentToolDef {
 // agentMaxTokens is the reply cap. Gemini counts thinking tokens against it, and
 // Gemini 3 and 4 cannot turn thinking off, so it needs far more room.
 func agentMaxTokens(provider string) int {
-	if provider == "gemini" {
+	if provider == "gemini" || provider == "subq" {
 		return 8192
 	}
 	return 1200
 }
 
 func agentOpenAIEndpoint(provider string) string {
-	if provider == "grok" {
+	switch provider {
+	case "grok":
 		return agentGrokURL
-	}
-	if provider == "gemini" {
+	case "gemini":
 		return agentGeminiURL
+	case "subq":
+		return agentSubQURL
+	default:
+		return agentOpenAIURL
 	}
-	return agentOpenAIURL
 }
 
 func agentNormalize(history []agentMsg) ([]agentMsg, error) {
@@ -204,7 +208,7 @@ func agentRun(ctx context.Context, cred agentCreds, system string, history []age
 	switch cred.Provider {
 	case "anthropic":
 		return agentRunAnthropic(ctx, cred, system, msgs, hook)
-	case "openai", "grok", "gemini":
+	case "openai", "grok", "gemini", "subq":
 		return agentRunOpenAI(ctx, cred, system, msgs, hook)
 	default:
 		return "", "", errors.New("provider")
@@ -217,9 +221,9 @@ func agentPing(ctx context.Context, cred agentCreds) (int, int, error) {
 	switch cred.Provider {
 	case "anthropic":
 		step, err = agentOnceAnthropic(ctx, cred, "Reply with the single word ready.", []anthMsg{{Role: "user", Content: "ready"}}, nil, 16)
-	case "openai", "grok", "gemini":
+	case "openai", "grok", "gemini", "subq":
 		maxTok := 16
-		if cred.Provider == "gemini" {
+		if cred.Provider == "gemini" || cred.Provider == "subq" {
 			maxTok = 256
 		}
 		step, err = agentOnceOpenAI(ctx, cred, "Reply with the single word ready.", []oaiMsg{{Role: "user", Content: "ready"}}, nil, maxTok)

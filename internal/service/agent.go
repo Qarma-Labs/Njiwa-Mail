@@ -238,6 +238,7 @@ var agentDefaultModels = map[string]string{
 	"anthropic": "claude-sonnet-4-20250514",
 	"grok":      "grok-3-mini",
 	"gemini":    "gemini-4-hydrogen",
+	"subq":      "subq-savant-latest",
 }
 
 // agentModelPrices are list prices in USD per million tokens (input, output),
@@ -250,10 +251,12 @@ var agentModelPrices = map[string][2]float64{
 	"gpt-4o":                   {2.5, 10},
 	"claude-sonnet-4-20250514": {3, 15},
 	"grok-3-mini":              {0.3, 0.5},
+	"subq-savant-latest":       {1.5, 7.5},
+	"subq-savant-1.4":          {1.5, 7.5},
 }
 
 var agentProviderFallbackPrices = map[string][2]float64{
-	"openai": {2.5, 10}, "anthropic": {3, 15}, "grok": {3, 15}, "gemini": {1.5, 7.5},
+	"openai": {2.5, 10}, "anthropic": {3, 15}, "grok": {3, 15}, "gemini": {1.5, 7.5}, "subq": {1.5, 7.5},
 }
 
 func agentDefaultPrice(provider, model string) (int64, int64) {
@@ -1030,8 +1033,8 @@ func (s *Service) AgentProviderView(ctx context.Context) (map[string]any, error)
 // SaveAgentProvider seals one installation key and replaces any previous one.
 func (s *Service) SaveAgentProvider(ctx context.Context, in AgentProviderIn) error {
 	provider := strings.ToLower(strings.TrimSpace(in.Provider))
-	if provider != "openai" && provider != "anthropic" && provider != "grok" && provider != "gemini" {
-		return badRequest("provider must be openai, anthropic, grok or gemini")
+	if provider != "openai" && provider != "anthropic" && provider != "grok" && provider != "gemini" && provider != "subq" {
+		return badRequest("provider must be openai, anthropic, grok, gemini or subq")
 	}
 	model := strings.TrimSpace(in.Model)
 	if model == "" {

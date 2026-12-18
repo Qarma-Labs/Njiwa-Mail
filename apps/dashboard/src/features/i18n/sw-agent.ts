@@ -102,6 +102,7 @@ export const swAgent: Record<string, string> = {
   "Edit in Settings": "Hariri kwenye Mipangilio",
   "Grok (xAI)": "Grok (xAI)",
   "Gemini (Google)": "Gemini (Google)",
+  "SubQ (Savant)": "SubQ (Savant)",
   "Loading agent settings…": "Inapakia mipangilio ya wakala…",
   "Manage in Settings": "Simamia kwenye Mipangilio",
   "Message UUID": "UUID ya ujumbe",

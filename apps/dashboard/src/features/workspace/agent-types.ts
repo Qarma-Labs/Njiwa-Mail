@@ -105,6 +105,7 @@ export const AGENT_PROVIDER_DEFAULTS: Record<string, string> = {
   anthropic: "claude-sonnet-4-20250514",
   grok: "grok-3-mini",
   gemini: "gemini-4-hydrogen",
+  subq: "subq-savant-latest",
 };
 
 export function money(micros: number) {
