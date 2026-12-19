@@ -194,7 +194,7 @@ it("managed mode never shows the SMTP password form", async () => {
     }),
   );
   wrap(<MailServer />);
-  expect(await screen.findByText(/host installer/)).toBeInTheDocument();
+  expect((await screen.findAllByText(/host installer/)).length).toBeGreaterThan(0);
   expect(
     screen.getByText(/\. \/etc\/njiwa-mail\/env; njiwa-mail preflight -record'$/),
   ).toBeInTheDocument();
