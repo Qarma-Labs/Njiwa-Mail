@@ -473,8 +473,8 @@ export function HostInstall() {
               {phrase("Live server preflight checks")}
             </p>
             <span className="text-xs text-muted-foreground">
-              {preflightChecks.filter((c) => c.status === "ready").length}/
-              {preflightChecks.length} {phrase("passed")}
+              {preflightChecks.filter((c) => c.status === "ready").length}/{preflightChecks.length}{" "}
+              {phrase("passed")}
             </span>
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
@@ -882,10 +882,7 @@ export function HostInstall() {
                     {Object.entries(job.data.dkim_records).map(([domain, txt]) => {
                       const host = `${job.data!.selector}._domainkey.${domain}`;
                       return (
-                        <li
-                          key={domain}
-                          className="rounded-lg border bg-background p-2.5 text-xs"
-                        >
+                        <li key={domain} className="rounded-lg border bg-background p-2.5 text-xs">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <code className="break-all font-semibold">
                               {host} TXT &quot;{txt}&quot;
