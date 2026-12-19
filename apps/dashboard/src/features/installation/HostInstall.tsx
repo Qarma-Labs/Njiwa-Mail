@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { usePhrase } from "@/features/i18n/i18n";
 import { admin } from "@/lib/admin-api";
-import { errorMessage, Field, inputClass, Section } from "@/features/workspace/ui";
+import { CopyButton, errorMessage, Field, inputClass, Section } from "@/features/workspace/ui";
+import { hostAgentConnectCommand, installationKey, useInstallation } from "./Installation";
 
 type Plan = {
   digest: string;
@@ -39,6 +40,10 @@ export function HostInstall() {
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const inst = useInstallation();
+  const hostAgent = inst.data?.host_agent;
+  const agentMissing = hostAgent !== undefined && !hostAgent.connected;
+  const installDisabled = hostAgent?.connected && !hostAgent.install_enabled;
   const job = useQuery({
     queryKey: ["host-job"],
     queryFn: () => admin.get<Job>("/installation/host/job"),
@@ -66,6 +71,39 @@ export function HostInstall() {
           "The host agent shows what it would change, and installs only after you approve that exact plan. It backs up first, rolls back on failure, and refuses a host that already runs a mail server.",
         )}
       </p>
+      {(agentMissing || installDisabled) && (
+        <div
+          role="status"
+          className="mb-4 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"
+        >
+          <p className="font-medium">
+            {phrase(
+              agentMissing
+                ? "Connect the host agent on your VPS first"
+                : "Enable dashboard installation on your host agent",
+            )}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {phrase(
+              "Run this single command as root inside your Njiwa-Mail folder on the VPS, then click Re-check:",
+            )}
+          </p>
+          <div className="flex items-center gap-2">
+            <pre className="min-w-0 flex-1 overflow-x-auto rounded bg-background/80 p-2 text-xs">
+              <code>{hostAgentConnectCommand}</code>
+            </pre>
+            <CopyButton text={hostAgentConnectCommand} label="command" />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void client.invalidateQueries({ queryKey: installationKey })}
+          >
+            {phrase("Re-check connection")}
+          </Button>
+        </div>
+      )}
       <form
         className="grid gap-3 sm:grid-cols-2"
         onSubmit={(e) => {
@@ -82,6 +120,7 @@ export function HostInstall() {
         >
           <input
             className={inputClass}
+            placeholder="mail.example.com"
             value={hostname}
             onChange={(e) => {
               setHostname(e.target.value);
@@ -95,6 +134,7 @@ export function HostInstall() {
         >
           <input
             className={inputClass}
+            placeholder="bounce.example.com"
             value={bounce}
             onChange={(e) => {
               setBounce(e.target.value);

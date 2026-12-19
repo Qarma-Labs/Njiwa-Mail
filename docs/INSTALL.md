@@ -128,8 +128,15 @@ any point and continue later from any device, because every step is read from th
    - *Existing mail server:* click "Use these settings" next to a server the scan found, or enter any SMTP server. Then enter the
      login, save, run "Test connection" and the test send. TLS is always verified. If the server uses a private CA, see
      `docs/MAILCOW_SETUP.md`.
-   - *Managed:* from the dashboard (Admin → Mail host) if you allowed the host agent to install (see OPERATIONS.md, "From the
-     dashboard"); otherwise on the host, as root:
+   - *Managed ("Send from my VPS"):* Run the one-command host-agent bootstrap once as root inside your Njiwa-Mail directory:
+
+     ```bash
+     sudo sh scripts/connect-host-agent.sh
+     ```
+
+     This extracts `/usr/local/bin/njiwa-mail` from the Docker image, sets up `/etc/njiwa-mail/env`, starts `njiwa-mail-mta-agent.service` (with `-allow-install`), connects the API container to the Unix socket, and records the initial server scan. Then reload **Delivery infrastructure** in the dashboard to run the server check in one click and click **Open Mail host installer** to review, approve, and install Postfix + OpenDKIM directly from your browser.
+
+     To run the installer manually via SSH instead (without `-allow-install`), run as root:
 
      ```bash
      njiwa-mail preflight -hostname mail.example.com -ip 203.0.113.10

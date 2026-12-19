@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/njiwa-tz/mail/internal/installer/discover"
+	"github.com/njiwa-tz/mail/internal/installer/preflight"
 )
 
 // Runner runs a host command. The real one is ExecRunner; tests use a fake.
@@ -101,6 +102,27 @@ func ParseQueue(out []byte) []QueueEntry {
 	return list
 }
 
+// PingInfo reports whether the host agent is reachable and allows installing.
+type PingInfo struct {
+	OK             bool `json:"ok"`
+	InstallEnabled bool `json:"install_enabled"`
+}
+
+// PreflightRequest carries optional host check parameters from the dashboard.
+type PreflightRequest struct {
+	Hostname string `json:"hostname,omitempty"`
+	IP       string `json:"ip,omitempty"`
+	ProbeMX  string `json:"probe_mx,omitempty"`
+}
+
+// PreflightReport is the host agent's read-only preflight result.
+type PreflightReport struct {
+	OK       bool              `json:"ok"`
+	Code     string            `json:"code,omitempty"`
+	External bool              `json:"external"`
+	Checks   []preflight.Check `json:"checks"`
+}
+
 // Status is the mail server's health as the agent can see it.
 type Status struct {
 	Queue         map[string]int `json:"queue"` // by queue name: active, deferred, hold, incoming
@@ -160,6 +182,27 @@ func (a *Agent) Handler() http.Handler {
 	a.installRoutes(mux)
 	mux.HandleFunc("POST /domains/plan", a.guard(a.domains))
 	mux.HandleFunc("POST /domains/apply", a.guard(a.domains))
+	mux.HandleFunc("GET /ping", a.guard(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, PingInfo{OK: true, InstallEnabled: a.Installer != nil})
+	}))
+	mux.HandleFunc("POST /preflight", a.guard(func(w http.ResponseWriter, r *http.Request) {
+		var in PreflightRequest
+		if r.Body != nil {
+			_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in)
+		}
+		checks := preflight.Run(r.Context(), preflight.HostEnv(), preflight.Params{
+			Hostname: strings.TrimSpace(in.Hostname),
+			IP:       strings.TrimSpace(in.IP),
+			ProbeMX:  strings.TrimSpace(in.ProbeMX),
+		})
+		ok, first := preflight.Summary(checks)
+		rep := PreflightReport{OK: ok, Checks: checks}
+		if first != nil {
+			rep.Code = first.Code
+			rep.External = first.Status == preflight.BlockedExternalAction
+		}
+		writeJSON(w, http.StatusOK, rep)
+	}))
 	mux.HandleFunc("POST /discovery", a.guard(func(w http.ResponseWriter, r *http.Request) {
 		env := discover.HostEnv(true)
 		if a.DiscoveryEnv != nil {

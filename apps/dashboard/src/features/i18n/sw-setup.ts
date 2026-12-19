@@ -75,4 +75,28 @@ export const swSetup: Record<string, string> = {
   "You were signed out. This happens when the session expires, or after a change to the password, role, operator access or two-step sign-in of this account, or a sign-in with a recovery code.":
     "Umetolewa. Hii hutokea muda wa kikao unapoisha, au baada ya kubadilisha nenosiri, jukumu, ruhusa ya mwendeshaji au uthibitishaji wa hatua mbili wa akaunti hii, au kuingia kwa msimbo wa kurejesha.",
   "Steps 5 to 9 are for project": "Hatua 5 hadi 9 ni za mradi",
+  "Auto-detect from server": "Tambua kiotomatiki kutoka kwa seva",
+  "Checking server…": "Inakagua seva…",
+  "Connect the host agent once on your VPS to scan this server, run host checks, and install Postfix + OpenDKIM from the dashboard:":
+    "Unganisha wakala wa seva mara moja kwenye VPS yako ili kuchanganua seva hii, kufanya ukaguzi wa seva, na kusakinisha Postfix + OpenDKIM kutoka kwenye dashibodi:",
+  "Connect your VPS host agent (one command)": "Unganisha wakala wa seva ya VPS (amri moja)",
+  "Connect the host agent on your VPS first": "Unganisha wakala wa seva kwenye VPS yako kwanza",
+  "Enable dashboard installation on your host agent":
+    "Washa usakinishaji wa dashibodi kwenye wakala wa seva yako",
+  "Host agent connected": "Wakala wa seva ameunganishwa",
+  "Host agent not connected": "Wakala wa seva hajaunganishwa",
+  "Mail hostname (optional)": "Jina la seva ya barua (si lazima)",
+  "Open Mail host installer": "Fungua kisakinishaji cha seva ya barua",
+  "Or run a read-only scan without installing the host agent:":
+    "Au endesha uchanganuzi wa kusoma tu bila kusakinisha wakala wa seva:",
+  "Or run the host check manually via SSH": "Au endesha ukaguzi wa seva kwa mkono kupitia SSH",
+  "Re-check connection": "Kagua muunganisho tena",
+  "Run server check": "Endesha ukaguzi wa seva",
+  "Run this once as root inside your Njiwa-Mail folder on the VPS. It connects the host agent so you can scan, run server checks, and install Postfix + OpenDKIM directly from this dashboard:":
+    "Endesha hii mara moja kama root ndani ya folda yako ya Njiwa-Mail kwenye VPS. Inaunganisha wakala wa seva ili uweze kuchanganua, kufanya ukaguzi wa seva, na kusakinisha Postfix + OpenDKIM moja kwa moja kutoka kwenye dashibodi hii:",
+  "Run this single command as root inside your Njiwa-Mail folder on the VPS, then click Re-check:":
+    "Endesha amri hii moja kama root ndani ya folda yako ya Njiwa-Mail kwenye VPS, kisha bofya Kagua muunganisho tena:",
+  "Sending IP (optional)": "IP ya kutuma (si lazima)",
+  "The host agent is in queue-only mode. To enable one-click installation from the dashboard, re-run:":
+    "Wakala wa seva yuko katika hali ya foleni pekee. Ili kuwezesha usakinishaji wa kubofya mara moja kutoka kwenye dashibodi, endesha tena:",
 };

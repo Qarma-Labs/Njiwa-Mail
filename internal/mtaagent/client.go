@@ -25,6 +25,44 @@ type Client struct {
 	http   *http.Client
 }
 
+// Ping checks whether the host agent is reachable and whether -allow-install is enabled.
+func (c *Client) Ping(ctx context.Context) (*PingInfo, error) {
+	var info PingInfo
+	if err := c.do(ctx, "GET", "/ping", &info); err != nil {
+		return nil, err
+	}
+	return &info, nil
+}
+
+// Preflight runs the read-only managed-mode host checks on the mail host.
+func (c *Client) Preflight(ctx context.Context, in PreflightRequest) (*PreflightReport, error) {
+	b, err := json.Marshal(in)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", "http://agent/preflight", bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.Token)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrUnreachable, err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if resp.StatusCode != 200 {
+		var e struct{ Error, Message string }
+		_ = json.Unmarshal(body, &e)
+		return nil, &AgentError{Status: resp.StatusCode, Code: e.Error, Message: e.Message}
+	}
+	var rep PreflightReport
+	if err := json.Unmarshal(body, &rep); err != nil {
+		return nil, err
+	}
+	return &rep, nil
+}
+
 // Discover runs a read-only scan on the host, outside the API container.
 func (c *Client) Discover(ctx context.Context) (*discover.Report, error) {
 	var report discover.Report

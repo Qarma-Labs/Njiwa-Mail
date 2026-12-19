@@ -48,7 +48,7 @@ func (s *Server) hostInstallRoutes(h func(string, string, adminFn)) {
 	agent := func() (hostInstaller, error) {
 		a, ok := s.MTA.(hostInstaller)
 		if s.MTA == nil || !ok {
-			return nil, &service.Error{Status: 409, Code: "mta_agent_not_configured", Message: "connect the host agent first (MTA_AGENT_SOCKET)"}
+			return nil, &service.Error{Status: 409, Code: "mta_agent_not_configured", Message: "Connect the host agent on your VPS first: sudo sh scripts/connect-host-agent.sh"}
 		}
 		return a, nil
 	}

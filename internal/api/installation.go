@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/njiwa-tz/mail/internal/installer/discover"
@@ -10,6 +12,27 @@ import (
 	"github.com/njiwa-tz/mail/internal/mtaagent"
 	"github.com/njiwa-tz/mail/internal/service"
 )
+
+func (s *Server) hostAgentStatus(ctx context.Context) map[string]any {
+	out := map[string]any{"configured": s.MTA != nil, "connected": false, "install_enabled": false}
+	if s.MTA == nil {
+		return out
+	}
+	p, ok := s.MTA.(interface {
+		Ping(context.Context) (*mtaagent.PingInfo, error)
+	})
+	if !ok {
+		return out
+	}
+	pctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+	defer cancel()
+	info, err := p.Ping(pctx)
+	if err == nil && info != nil && info.OK {
+		out["connected"] = true
+		out["install_enabled"] = info.InstallEnabled
+	}
+	return out
+}
 
 // Installation routes: installation-level readiness and the transport profile
 // registry. These are operator-only (adm) and independent of any project.
@@ -129,7 +152,7 @@ func (s *Server) installationRoutes(app *fiber.App) {
 			scan = agent.Discover
 		}
 		if scan == nil {
-			return nil, &service.Error{Status: 409, Code: "host_discovery_unavailable", Message: "Connect the host agent to scan this server. For local development, restart with go run .; alternatively run go run . discover -record from the project folder on the host."}
+			return nil, &service.Error{Status: 409, Code: "host_discovery_unavailable", Message: "Connect the host agent on your VPS by running: sudo sh scripts/connect-host-agent.sh (or run sh scripts/discover.sh -record for a read-only scan)."}
 		}
 		report, err := scan(reqCtx(c))
 		if err != nil {
@@ -149,6 +172,66 @@ func (s *Server) installationRoutes(app *fiber.App) {
 		}
 		return svc.Discovery(reqCtx(c))
 	})
+	// Run read-only managed-mode preflight checks on the host via the host agent.
+	h("POST", "/preflight", func(c fiber.Ctx, u *service.AdminUser) (any, error) {
+		var in struct {
+			Hostname string `json:"hostname"`
+			IP       string `json:"ip"`
+			ProbeMX  string `json:"probe_mx"`
+		}
+		if len(c.Body()) > 0 {
+			if err := decode(c, &in); err != nil {
+				return nil, err
+			}
+		}
+		agent, ok := s.MTA.(interface {
+			Preflight(context.Context, mtaagent.PreflightRequest) (*mtaagent.PreflightReport, error)
+		})
+		if s.MTA == nil || !ok {
+			return nil, &service.Error{Status: 409, Code: "mta_agent_not_configured", Message: "Connect the host agent on your VPS first: sudo sh scripts/connect-host-agent.sh"}
+		}
+		hostname := strings.TrimSpace(in.Hostname)
+		if hostname == "" {
+			hostname = strings.TrimSpace(svc.Opts.MailHost)
+		}
+		ip := strings.TrimSpace(in.IP)
+		if ip == "" {
+			ip = strings.TrimSpace(svc.Opts.OutboundIP)
+		}
+		if ip == "" {
+			if disc, derr := svc.Discovery(reqCtx(c)); derr == nil {
+				if rep, ok := disc["report"].(*discover.Report); ok && rep != nil && len(rep.Host.PublicIPs) > 0 {
+					ip = rep.Host.PublicIPs[0]
+				}
+			}
+		}
+		rep, err := agent.Preflight(reqCtx(c), mtaagent.PreflightRequest{
+			Hostname: hostname,
+			IP:       ip,
+			ProbeMX:  strings.TrimSpace(in.ProbeMX),
+		})
+		if err != nil {
+			return nil, mtaErr(err)
+		}
+		summary := map[string]any{"hostname": hostname, "ip": ip, "checks": rep.Checks}
+		if err := svc.RecordManagedPreflight(reqCtx(c), rep.OK, rep.Code, rep.External, summary); err != nil {
+			return nil, err
+		}
+		s.audit(c, u, "installation.preflight", "installation", "managed_mta", map[string]any{"ok": rep.OK, "code": rep.Code, "hostname": hostname})
+		st, err := svc.InstallationState(reqCtx(c))
+		if err != nil {
+			return nil, err
+		}
+		st["environment_override"] = s.EnvSMTP != nil
+		st["host_agent"] = s.hostAgentStatus(reqCtx(c))
+		return map[string]any{
+			"ok":           rep.OK,
+			"code":         rep.Code,
+			"external":     rep.External,
+			"checks":       rep.Checks,
+			"installation": st,
+		}, nil
+	})
 	h("GET", "", func(c fiber.Ctx, u *service.AdminUser) (any, error) {
 		st, err := svc.InstallationState(reqCtx(c))
 		if err != nil {
@@ -157,6 +240,7 @@ func (s *Server) installationRoutes(app *fiber.App) {
 		// When SMTP_HOST is set in the environment it wins at runtime; say so
 		// instead of letting the saved profile look authoritative.
 		st["environment_override"] = s.EnvSMTP != nil
+		st["host_agent"] = s.hostAgentStatus(reqCtx(c))
 		return st, nil
 	})
 	// The operator's confirmed delivery-mode choice, persisted server-side.
@@ -172,6 +256,7 @@ func (s *Server) installationRoutes(app *fiber.App) {
 			return nil, err
 		}
 		st["environment_override"] = s.EnvSMTP != nil
+		st["host_agent"] = s.hostAgentStatus(reqCtx(c))
 		return st, nil
 	})
 	h("GET", "/transport-profiles", func(c fiber.Ctx, u *service.AdminUser) (any, error) {

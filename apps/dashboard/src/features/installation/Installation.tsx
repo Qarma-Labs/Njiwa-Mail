@@ -1,12 +1,22 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, Circle, Clock, XCircle } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Circle, Clock, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDiscovery } from "./Setup";
 import { DeliveryModeCard } from "./DeliveryModeCard";
 import { usePhrase } from "@/features/i18n/i18n";
 import { admin } from "@/lib/admin-api";
-import { DataState, run, Section, Time } from "@/features/workspace/ui";
+import { useWorkspace } from "@/features/workspace/context";
+import {
+  CopyButton,
+  DataState,
+  errorMessage,
+  inputClass,
+  run,
+  Section,
+  Time,
+} from "@/features/workspace/ui";
 
 export { DeliveryModeCard } from "./DeliveryModeCard";
 
@@ -57,6 +67,22 @@ export type Rejection = {
   last_at: string;
 };
 
+export type HostAgentStatus = {
+  configured: boolean;
+  connected: boolean;
+  install_enabled: boolean;
+};
+
+export type PreflightCheck = {
+  key: string;
+  title: string;
+  status: "ready" | "needs_action" | "blocked_external_action" | "cannot_confirm";
+  required: boolean;
+  code?: string;
+  detail: string;
+  fix?: string;
+};
+
 export type InstallationState = {
   readiness: Readiness;
   welcome_state:
@@ -74,6 +100,7 @@ export type InstallationState = {
   } | null;
   profile: { id: string; mode: DeliveryMode; config_revision: number } | null;
   environment_override?: boolean;
+  host_agent?: HostAgentStatus;
   rejections?: Rejection[] | null;
 };
 
@@ -195,6 +222,7 @@ export const statusLabels: Record<StepStatus, string> = {
 // server's safe message.
 // Runs as it is on the mail host: the environment file holds the database URL.
 const preflightCommand = "sudo sh -c 'set -a; . /etc/njiwa-mail/env; njiwa-mail preflight -record'";
+export const hostAgentConnectCommand = "sudo sh scripts/connect-host-agent.sh";
 
 export const problemFixes: Record<string, string> = {
   TRANSPORT_NOT_SELECTED: "Choose how this installation sends mail.",
@@ -364,6 +392,7 @@ export function ReadinessSteps({
   rechecking,
   onCheckStep,
   checking,
+  mailHostHref,
 }: {
   readiness: Readiness;
   onRecheck?: () => void;
@@ -371,6 +400,8 @@ export function ReadinessSteps({
   /** Runs the connection check of the profile, offered on a stale step. */
   onCheckStep?: () => void;
   checking?: boolean;
+  /** Link to the Mail host installer page for managed mode. */
+  mailHostHref?: string;
 }) {
   const phrase = usePhrase();
   const { complete, required } = readiness.progress;
@@ -437,6 +468,15 @@ export function ReadinessSteps({
                   (fix || st.message) && (
                     <p className="mt-1 text-xs">{phrase(fix ?? st.message ?? "")}</p>
                   )}
+                {st.id === "install" && st.status !== "ready" && mailHostHref && (
+                  <Link
+                    to={mailHostHref}
+                    className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary underline"
+                  >
+                    {phrase("Open Mail host installer")}
+                    <ArrowRight size={13} aria-hidden />
+                  </Link>
+                )}
                 {st.stale_reason === "settings_changed" && (
                   <p className="mt-1 text-xs">
                     {phrase("The settings changed after this check.")}{" "}
@@ -517,6 +557,194 @@ const welcomeText: Record<InstallationState["welcome_state"], string> = {
     "Mail delivery is ready. Each project still needs its own sending domain and sender before it can send live mail.",
 };
 
+function ManagedVpsPanel({
+  hostAgent,
+  mailHostHref,
+}: {
+  hostAgent?: HostAgentStatus;
+  mailHostHref: string;
+}) {
+  const phrase = usePhrase();
+  const client = useQueryClient();
+  const [hostname, setHostname] = useState("");
+  const [ip, setIp] = useState("");
+  const [running, setRunning] = useState(false);
+  const [recheckingAgent, setRecheckingAgent] = useState(false);
+  const [preflightErr, setPreflightErr] = useState("");
+  const [checks, setChecks] = useState<PreflightCheck[] | null>(null);
+  const connected = !!hostAgent?.connected;
+
+  const runPreflight = async () => {
+    setRunning(true);
+    setPreflightErr("");
+    try {
+      const res = await admin.send<{
+        ok: boolean;
+        checks: PreflightCheck[];
+        installation?: InstallationState;
+      }>("/installation/preflight", "POST", {
+        hostname: hostname.trim(),
+        ip: ip.trim(),
+      });
+      setChecks(res.checks ?? []);
+      if (res.installation) {
+        client.setQueryData(installationKey, res.installation);
+      } else {
+        await client.invalidateQueries({ queryKey: installationKey });
+      }
+      await client.invalidateQueries({ queryKey: ["installation", "setup"] });
+      await client.invalidateQueries({ queryKey: ["host-flow"] });
+    } catch (e) {
+      setPreflightErr(errorMessage(e));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const refreshAgent = async () => {
+    setRecheckingAgent(true);
+    await Promise.all([
+      client.invalidateQueries({ queryKey: installationKey }),
+      client.invalidateQueries({ queryKey: ["installation", "discovery"] }),
+      client.invalidateQueries({ queryKey: ["installation", "setup"] }),
+    ]);
+    setRecheckingAgent(false);
+  };
+
+  return (
+    <div className="mb-4 space-y-3 rounded-xl border p-4 text-sm">
+      {!connected ? (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">{phrase("Connect your VPS host agent (one command)")}</p>
+            <span className="rounded-full bg-warning/15 px-2.5 py-0.5 text-xs font-medium text-warning">
+              {phrase("Host agent not connected")}
+            </span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {phrase(
+              "Run this once as root inside your Njiwa-Mail folder on the VPS. It connects the host agent so you can scan, run server checks, and install Postfix + OpenDKIM directly from this dashboard:",
+            )}
+          </p>
+          <div className="flex items-center gap-2">
+            <pre className="min-w-0 flex-1 overflow-x-auto rounded bg-muted p-2 text-xs">
+              <code>{hostAgentConnectCommand}</code>
+            </pre>
+            <CopyButton text={hostAgentConnectCommand} label="command" />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="outline" disabled={recheckingAgent} onClick={refreshAgent}>
+              {recheckingAgent ? phrase("Checking…") : phrase("Re-check connection")}
+            </Button>
+            <Link
+              to={mailHostHref}
+              className="inline-flex items-center gap-1 rounded-md border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+            >
+              {phrase("Open Mail host installer")}
+              <ArrowRight size={13} aria-hidden />
+            </Link>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-center gap-2 font-semibold">
+              <CheckCircle2 size={16} className="text-success" aria-hidden />
+              {phrase("Host agent connected")}
+            </p>
+            <Link
+              to={mailHostHref}
+              className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:opacity-90"
+            >
+              {phrase("Open Mail host installer")}
+              <ArrowRight size={13} aria-hidden />
+            </Link>
+          </div>
+          {!hostAgent?.install_enabled && (
+            <p className="rounded-lg border border-warning/40 bg-warning/10 p-2.5 text-xs">
+              {phrase(
+                "The host agent is in queue-only mode. To enable one-click installation from the dashboard, re-run:",
+              )}{" "}
+              <code>{hostAgentConnectCommand}</code>
+            </p>
+          )}
+          <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <label className="grid gap-1 text-xs">
+              <span className="text-muted-foreground">{phrase("Mail hostname (optional)")}</span>
+              <input
+                className={inputClass}
+                placeholder="mail.example.com"
+                value={hostname}
+                onChange={(e) => setHostname(e.target.value)}
+              />
+            </label>
+            <label className="grid gap-1 text-xs">
+              <span className="text-muted-foreground">{phrase("Sending IP (optional)")}</span>
+              <input
+                className={inputClass}
+                placeholder={phrase("Auto-detect from server")}
+                value={ip}
+                onChange={(e) => setIp(e.target.value)}
+              />
+            </label>
+            <Button size="sm" disabled={running} onClick={() => void runPreflight()}>
+              {running ? phrase("Checking server…") : phrase("Run server check")}
+            </Button>
+          </div>
+          {preflightErr && (
+            <p role="alert" className="text-xs text-destructive">
+              {preflightErr}
+            </p>
+          )}
+          {checks && checks.length > 0 && (
+            <ul className="space-y-1.5 pt-1 text-xs">
+              {checks.map((c) => (
+                <li key={c.key} className="flex items-start gap-2 rounded-md border p-2">
+                  <StatusIcon
+                    status={
+                      c.status === "ready"
+                        ? "ready"
+                        : c.status === "blocked_external_action"
+                          ? "blocked_external_action"
+                          : "needs_action"
+                    }
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium">
+                      {phrase(c.title)}{" "}
+                      {c.code && (
+                        <code className="font-normal text-muted-foreground">{c.code}</code>
+                      )}
+                    </p>
+                    {c.detail && <p className="text-muted-foreground">{c.detail}</p>}
+                    {c.status !== "ready" && c.fix && <p className="mt-0.5">{phrase(c.fix)}</p>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      <details className="pt-1 text-xs text-muted-foreground">
+        <summary className="cursor-pointer font-medium hover:text-foreground">
+          {phrase("Or run the host check manually via SSH")}
+        </summary>
+        <p className="mt-2">
+          {phrase(
+            "The host checks run on the server itself and change nothing. Run this on the VPS, then reload this page:",
+          )}
+        </p>
+        <div className="mt-1.5 flex items-center gap-2">
+          <pre className="min-w-0 flex-1 overflow-x-auto rounded bg-muted p-2 text-xs">
+            <code>{preflightCommand}</code>
+          </pre>
+          <CopyButton text={preflightCommand} label="command" />
+        </div>
+      </details>
+    </div>
+  );
+}
+
 /**
  * The installation panel for Settings › Delivery infrastructure: welcome
  * state, mode choice (only when nothing is active) and readiness steps.
@@ -531,10 +759,12 @@ export function DeliveryInfrastructure({
   showModeChoice?: boolean;
 }) {
   const phrase = usePhrase();
+  const { to } = useWorkspace();
   const client = useQueryClient();
   const q = useInstallation();
   const disc = useDiscovery();
   const rec = disc.data?.report?.recommendation;
+  const mailHostHref = `${to("mail-host")}#host-install`;
   const [choice, setChoice] = useState<DeliveryMode | "">("");
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -628,16 +858,7 @@ export function DeliveryInfrastructure({
               </p>
             )}
             {mode === "managed_mta" && (
-              <div className="mb-3 rounded-lg border p-3 text-sm">
-                <p>
-                  {phrase(
-                    "The host checks run on the server itself and change nothing. Run this on the VPS, then reload this page:",
-                  )}
-                </p>
-                <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 text-xs">
-                  <code>{preflightCommand}</code>
-                </pre>
-              </div>
+              <ManagedVpsPanel hostAgent={st.host_agent} mailHostHref={mailHostHref} />
             )}
             {mode && (
               <ReadinessSteps
@@ -646,6 +867,7 @@ export function DeliveryInfrastructure({
                 rechecking={rechecking}
                 onCheckStep={st.profile ? () => checkProfile(st.profile!.id) : undefined}
                 checking={checking}
+                mailHostHref={mode === "managed_mta" ? mailHostHref : undefined}
               />
             )}
             {(st.rejections?.length ?? 0) > 0 && <Rejections items={st.rejections!} />}

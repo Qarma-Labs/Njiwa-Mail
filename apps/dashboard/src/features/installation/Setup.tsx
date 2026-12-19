@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { usePhrase } from "@/features/i18n/i18n";
 import { admin } from "@/lib/admin-api";
 import { useWorkspace } from "@/features/workspace/context";
-import { Section } from "@/features/workspace/ui";
+import { CopyButton, Section } from "@/features/workspace/ui";
 import { DeliveryModeCard } from "./DeliveryModeCard";
 import type { DeliveryMode, InstallationState } from "./Installation";
 
@@ -259,12 +259,19 @@ export function DiscoveryPanel({ onUseCandidate }: { onUseCandidate?: (c: Candid
       <Section title={phrase("What is on this server")}>
         <p className="text-sm text-muted-foreground">
           {phrase(
-            "Run the read-only scan on the server so Njiwa-Mail can recommend a delivery mode. It changes nothing.",
+            "Connect the host agent once on your VPS to scan this server, run host checks, and install Postfix + OpenDKIM from the dashboard:",
           )}
         </p>
-        <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 text-xs">
-          <code>go run . discover -record</code>
-        </pre>
+        <div className="mt-2 flex items-center gap-2">
+          <pre className="min-w-0 flex-1 overflow-x-auto rounded bg-muted p-2 text-xs">
+            <code>sudo sh scripts/connect-host-agent.sh</code>
+          </pre>
+          <CopyButton text="sudo sh scripts/connect-host-agent.sh" label="command" />
+        </div>
+        <p className="mt-2 text-xs text-muted-foreground">
+          {phrase("Or run a read-only scan without installing the host agent:")}{" "}
+          <code className="rounded bg-muted px-1 py-0.5">sh scripts/discover.sh -record</code>
+        </p>
         <DiscoveryScanButton />
       </Section>
     );

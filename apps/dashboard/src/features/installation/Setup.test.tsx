@@ -104,7 +104,7 @@ it("explains why managed mode is blocked and fills in the found server", async (
 it("asks for the scan when there is no report", async () => {
   vi.spyOn(admin, "get").mockResolvedValue({ report: null, recorded_at: null } as never);
   wrap(<DiscoveryPanel />);
-  expect(await screen.findByText("go run . discover -record")).toBeInTheDocument();
+  expect(await screen.findByText("sudo sh scripts/connect-host-agent.sh")).toBeInTheDocument();
 });
 
 it("marks the recommended mode and a blocked managed mode", () => {
