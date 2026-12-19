@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   Ban,
@@ -16,6 +16,7 @@ import {
   MessageSquareWarning,
   Plus,
   Send,
+  Server,
   Signal,
   Sparkles,
   Users,
@@ -24,7 +25,13 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePhrase } from "@/features/i18n/i18n";
-import { statusLabels, type StepStatus } from "@/features/installation/Installation";
+import {
+  installationKey,
+  statusLabels,
+  type DeliveryMode,
+  type StepStatus,
+} from "@/features/installation/Installation";
+import { admin } from "@/lib/admin-api";
 import { DeliveryHealthCard } from "@/features/installation/Profiles";
 import { Button } from "@/components/ui/button";
 import { lastWorkspace, useProjects, useWorkspace, useWsKey } from "../context";
@@ -801,7 +808,26 @@ type ChecklistResponse = {
 function InstallationBanner({ inst }: { inst: InstallationSummary }) {
   const phrase = usePhrase();
   const { to } = useWorkspace();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [choosing, setChoosing] = useState<DeliveryMode | null>(null);
   if (inst.status === "ready") return null;
+
+  const chooseMode = async (mode: DeliveryMode) => {
+    setChoosing(mode);
+    try {
+      await admin.send("/installation/wizard", "PUT", { selected_mode: mode });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: installationKey }),
+        client.invalidateQueries({ queryKey: ["installation", "setup"] }),
+        client.invalidateQueries({ queryKey: ["ws"] }),
+      ]);
+      navigate(mode === "managed_mta" ? `${to("mail-host")}#host-install` : to("mail-server"));
+    } finally {
+      setChoosing(null);
+    }
+  };
+
   // Never say mail may not go out when it demonstrably just did. A failing
   // delivery is reported as an error, which keeps the warning.
   const handedOver = inst.status !== "error" ? inst.live_handover_at : null;
@@ -813,14 +839,15 @@ function InstallationBanner({ inst }: { inst: InstallationSummary }) {
         : inst.status === "stale"
           ? "Mail delivery settings changed or were last checked too long ago. Live mail may not go out until they are checked again."
           : "Mail delivery for this installation needs attention. Live mail stays queued until it is ready.";
+
   return (
     <div
       role="status"
-      className="mb-4 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"
+      className="mb-4 rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm"
       data-installation-status={inst.status}
     >
       <p>
-        <span className="font-medium">{phrase("Delivery infrastructure")}:</span>{" "}
+        <span className="font-semibold">{phrase("Delivery infrastructure")}:</span>{" "}
         {phrase(statusLabels[inst.status] ?? inst.status)} ({inst.progress.complete}/
         {inst.progress.required}). {phrase(text)}
         {handedOver && (
@@ -830,9 +857,57 @@ function InstallationBanner({ inst }: { inst: InstallationSummary }) {
           </>
         )}
       </p>
-      <Link className="mt-1 inline-block font-medium text-primary" to={to("mail-server")}>
-        {phrase("Open Delivery infrastructure")}
-      </Link>
+      {!inst.mode && inst.status === "not_started" ? (
+        <div className="mt-3 space-y-2">
+          <p className="text-xs font-medium text-foreground">
+            {phrase("New VPS with no mail server? Njiwa-Mail installs Postfix + OpenDKIM for you:")}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              size="sm"
+              disabled={choosing !== null}
+              onClick={() => void chooseMode("managed_mta")}
+            >
+              <Server size={14} aria-hidden />
+              {choosing === "managed_mta"
+                ? phrase("Starting setup…")
+                : phrase("Set up mail server on this VPS")}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={choosing !== null}
+              onClick={() => void chooseMode("existing_smtp")}
+            >
+              {choosing === "existing_smtp"
+                ? phrase("Opening…")
+                : phrase("Connect an existing mail server")}
+            </Button>
+            <Link className="text-xs font-medium text-primary underline" to={to("mail-server")}>
+              {phrase("Open Delivery infrastructure")}
+            </Link>
+          </div>
+        </div>
+      ) : inst.mode === "managed_mta" ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button asChild size="sm">
+            <Link to={`${to("mail-host")}#host-install`}>
+              <Server size={14} aria-hidden />
+              {phrase("Open VPS mail installer")}
+            </Link>
+          </Button>
+          <Link className="text-xs font-medium text-primary underline" to={to("mail-server")}>
+            {phrase("Open Delivery infrastructure")}
+          </Link>
+        </div>
+      ) : (
+        <Link
+          className="mt-2 inline-block font-medium text-primary underline"
+          to={to("mail-server")}
+        >
+          {phrase("Open Delivery infrastructure")}
+        </Link>
+      )}
     </div>
   );
 }

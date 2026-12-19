@@ -150,4 +150,14 @@ export const swSetup: Record<string, string> = {
   "Build lookup maps, DKIM & mTLS certs": "Jenga ramani, DKIM na vyeti vya mTLS",
   "Validate config & nftables firewall": "Thibitisha usanidi na ngome ya nftables",
   "Start & verify mail services": "Anzisha na thibitisha huduma za barua",
+  // Guided first-run setup shortcuts
+  "Choose how this installation sends email": "Chagua jinsi usakinishaji huu unavyotuma barua pepe",
+  "New VPS with no mail server? Njiwa-Mail installs Postfix + OpenDKIM for you:":
+    "VPS mpya bila seva ya barua? Njiwa-Mail inakusakinishia Postfix + OpenDKIM:",
+  "Open VPS mail installer": "Fungua kisakinishaji cha barua cha VPS",
+  "Opening…": "Inafungua…",
+  "Set up mail server on this VPS": "Sanidi seva ya barua kwenye VPS hii",
+  "Start by picking whether Njiwa-Mail should install Postfix + OpenDKIM on this VPS or connect to a mail server you already operate.":
+    "Anza kwa kuchagua iwapo Njiwa-Mail isakinishe Postfix + OpenDKIM kwenye VPS hii au iunganishe na seva ya barua unayotumia tayari.",
+  "Starting setup…": "Inaanza usanidi…",
 };

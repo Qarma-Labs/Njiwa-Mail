@@ -80,7 +80,7 @@ export function useDiscovery() {
   });
 }
 
-function DiscoveryScanButton() {
+export function DiscoveryScanButton() {
   const phrase = usePhrase();
   const client = useQueryClient();
   const scan = useMutation({
@@ -110,7 +110,7 @@ function DiscoveryScanButton() {
   );
 }
 
-function ChooseDeliveryStep() {
+export function ChooseDeliveryStep() {
   const phrase = usePhrase();
   const client = useQueryClient();
   const discovery = useDiscovery();
@@ -165,7 +165,7 @@ const statusText: Record<SetupStep["status"], string> = {
 };
 
 /** The ten setup steps, resumable: everything comes from server state. */
-export function SetupJourneyPanel() {
+export function SetupJourneyPanel({ hideModeChoice = false }: { hideModeChoice?: boolean } = {}) {
   const phrase = usePhrase();
   const { to, project } = useWorkspace();
   // Steps 5-9 describe the project being viewed, so the links below open
@@ -216,7 +216,9 @@ export function SetupJourneyPanel() {
                 </div>
                 <p className="mt-1 text-muted-foreground">{phrase(st.detail)}</p>
                 {st.id === "detect" && <DiscoveryScanButton />}
-                {st.id === "choose_mode" && st.status !== "ready" && <ChooseDeliveryStep />}
+                {st.id === "choose_mode" && st.status !== "ready" && !hideModeChoice && (
+                  <ChooseDeliveryStep />
+                )}
                 {st.id !== "detect" && st.status !== "ready" && st.command && (
                   <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 text-xs">
                     <code>{st.command}</code>

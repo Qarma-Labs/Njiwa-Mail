@@ -3,8 +3,10 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/njiwa-tz/mail/internal/installer/discover"
 )
 
@@ -26,7 +28,9 @@ func (s *Service) RecordDiscovery(ctx context.Context, a Actor, r *discover.Repo
 		return unavailable("discovery", err)
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE installation_settings SET discovery=$1::jsonb, discovered_at=$2, updated_at=now() WHERE id=1`, raw, r.ScannedAt); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO installation_settings (id, discovery, discovered_at, updated_at)
+VALUES (1, $1::jsonb, $2, now())
+ON CONFLICT (id) DO UPDATE SET discovery = EXCLUDED.discovery, discovered_at = EXCLUDED.discovered_at, updated_at = now()`, raw, r.ScannedAt); err != nil {
 		return unavailable("discovery", err)
 	}
 	if err := audit(ctx, tx, a, "installation.discovery", "installation", "1", map[string]any{
@@ -43,6 +47,9 @@ func (s *Service) Discovery(ctx context.Context) (map[string]any, error) {
 	var raw []byte
 	var at *time.Time
 	if err := s.Pool.QueryRow(ctx, `SELECT discovery, discovered_at FROM installation_settings WHERE id=1`).Scan(&raw, &at); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return map[string]any{"report": nil, "recorded_at": nil}, nil
+		}
 		return nil, unavailable("discovery", err)
 	}
 	if at == nil {

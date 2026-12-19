@@ -37,8 +37,14 @@ import {
   SendingFactsForm,
   useInstallation,
 } from "@/features/installation/Installation";
-import { DiscoveryPanel, SetupJourneyPanel } from "@/features/installation/Setup";
+import {
+  ChooseDeliveryStep,
+  DiscoveryPanel,
+  DiscoveryScanButton,
+  SetupJourneyPanel,
+} from "@/features/installation/Setup";
 import { ExistingMailServerSetup } from "@/features/installation/ExistingMailServerSetup";
+import { HostInstall } from "@/features/installation/HostInstall";
 import { TransportProfiles } from "@/features/installation/Profiles";
 import { useSendingEnvironment, useWorkspace, useWsKey, type ProjectRow } from "../context";
 import { SendingMode, useSendingModeParam } from "../SendingMode";
@@ -742,8 +748,11 @@ export function MailServer() {
     client.invalidateQueries({ queryKey: ["ws"] });
   };
   const inst = useInstallation();
-  // Managed mode never shows the SMTP form; existing SMTP never shows an installer.
-  const managed = inst.data?.readiness.mode === "managed_mta";
+  const mode = inst.data?.readiness.mode || inst.data?.wizard.selected_mode;
+  // Managed mode never shows the SMTP form; fresh installations choose a mode
+  // first instead of assuming Mailcow / existing SMTP.
+  const managed = mode === "managed_mta";
+  const existingSmtp = mode === "existing_smtp";
   const mailcow = f.provider_type === "mailcow";
   const lastTest = status.data?.last_test as { kind: string; ok: boolean } | null | undefined;
   return (
@@ -754,20 +763,45 @@ export function MailServer() {
           "How this installation hands mail to the internet, and whether it is ready. These settings apply to every project.",
         )}
         action={
-          managed ? undefined : (
+          existingSmtp ? (
             <Button disabled={testing} onClick={runTest}>
               {testing ? phrase("Testing…") : phrase("Test connection")}
             </Button>
-          )
+          ) : undefined
         }
       />
-      {!managed && <ExistingMailServerSetup />}
-      <details className="mt-4 rounded-lg border p-4" open={managed || undefined}>
+      {!mode && (
+        <Section title={phrase("Choose how this installation sends email")}>
+          <p className="mb-2 text-sm text-muted-foreground">
+            {phrase(
+              "Start by picking whether Njiwa-Mail should install Postfix + OpenDKIM on this VPS or connect to a mail server you already operate.",
+            )}
+          </p>
+          <DiscoveryScanButton />
+          <ChooseDeliveryStep />
+        </Section>
+      )}
+      {managed && (
+        <div className="space-y-4">
+          <div id="host-install" className="scroll-mt-24">
+            <HostInstall />
+          </div>
+          <div id="delivery-infrastructure" className="scroll-mt-24">
+            <DeliveryInfrastructure
+              onRecheck={runTest}
+              rechecking={testing}
+              showModeChoice={false}
+            />
+          </div>
+        </div>
+      )}
+      {existingSmtp && <ExistingMailServerSetup />}
+      <details className="mt-4 rounded-lg border p-4">
         <summary className="cursor-pointer font-medium">
           {phrase("Advanced Settings and installation status")}
         </summary>
         <div className="mb-4 mt-4 space-y-4">
-          <SetupJourneyPanel />
+          <SetupJourneyPanel hideModeChoice={!mode} />
           <DiscoveryPanel
             onUseCandidate={(c) => {
               setF((x) => ({
@@ -782,13 +816,15 @@ export function MailServer() {
               );
             }}
           />
-          <div id="delivery-infrastructure" className="scroll-mt-24">
-            <DeliveryInfrastructure
-              onRecheck={runTest}
-              rechecking={testing}
-              showModeChoice={false}
-            />
-          </div>
+          {!managed && (
+            <div id="delivery-infrastructure" className="scroll-mt-24">
+              <DeliveryInfrastructure
+                onRecheck={runTest}
+                rechecking={testing}
+                showModeChoice={false}
+              />
+            </div>
+          )}
           <TransportProfiles />
         </div>
         <div
