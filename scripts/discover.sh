@@ -20,10 +20,15 @@ urlencode() { printf '%s' "$1" | od -An -tx1 -v | tr -d ' \n' | sed 's/../%&/g';
 
 ENVARGS=""
 if [ -f .env ]; then
-	# Only Njiwa's own placement settings are needed for a scan.
+	# Only Njiwa's own placement settings are needed for a scan. The values
+	# stay in this shell's environment: `docker run -e NAME` copies a variable
+	# from there, so nothing read from .env is ever word-split into flags.
 	for k in NJIWA_SUBNET NJIWA_API_PORT NJIWA_DASHBOARD_PORT NJIWA_INBOUND_PORT; do
 		v=$(sed -n "s/^$k=//p" .env | tail -1)
-		[ -n "$v" ] && ENVARGS="$ENVARGS -e $k=$v"
+		if [ -n "$v" ]; then
+			export "$k=$v"
+			ENVARGS="$ENVARGS -e $k"
+		fi
 	done
 fi
 case " $* " in
@@ -31,7 +36,12 @@ case " $* " in
 	[ -f .env ] || { echo "-record needs .env (run from the Njiwa-Mail directory after docker compose up)" >&2; exit 2; }
 	PW=$(sed -n 's/^POSTGRES_PASSWORD=//p' .env | tail -1)
 	DBIP=$(sed -n 's/^NJIWA_DB_IP=//p' .env | tail -1)
-	ENVARGS="$ENVARGS --env-file .env -e DATABASE_URL=postgres://mail:$(urlencode "$PW")@${DBIP:-172.30.0.10}:5432/mail?sslmode=disable"
+	# Forward DATABASE_URL from the environment (exported here) instead of
+	# putting the database password on the command line, where any local
+	# user could read it from /proc/<pid>/cmdline.
+	DATABASE_URL="postgres://mail:$(urlencode "$PW")@${DBIP:-172.30.0.10}:5432/mail?sslmode=disable"
+	export DATABASE_URL
+	ENVARGS="$ENVARGS --env-file .env -e DATABASE_URL"
 	;;
 esac
 # Reading which process owns each port means reading /proc/PID/fd of host

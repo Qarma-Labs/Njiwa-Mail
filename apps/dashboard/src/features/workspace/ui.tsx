@@ -25,6 +25,10 @@ export type Page<T = Row> = { items: T[]; has_more: boolean; limit: number; offs
 export const s = (v: unknown) => (v === null || v === undefined ? "" : String(v));
 export const n = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
 
+/** Escapes text for safe interpolation into an HTML string. */
+export const escapeHtml = (t: string) =>
+  t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
 export function errorMessage(e: unknown, fallback = "Request failed") {
   if (e instanceof AdminError) return e.message;
   if (e instanceof Error) return e.message;

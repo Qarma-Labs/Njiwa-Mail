@@ -13,6 +13,7 @@
 # previous images back. Database migrations are forward-only, so a dump is taken
 # before any deploy that changes them.
 set -eu
+umask 077
 
 APP=/opt/njiwa-mail
 SRC=/opt/njiwa-mail-src
@@ -83,6 +84,7 @@ fi
 
 # --- back up what a rollback needs --------------------------------------------
 mkdir -p "$BACKUPS"
+chmod 700 "$BACKUPS"
 docker image inspect njiwa-mail:local >/dev/null 2>&1 && docker image tag njiwa-mail:local njiwa-mail:rollback
 docker image inspect njiwa-mail-frontend:latest >/dev/null 2>&1 && docker image tag njiwa-mail-frontend:latest njiwa-mail-frontend:rollback
 cp .env.docs "$BACKUPS/env.docs.rollback"

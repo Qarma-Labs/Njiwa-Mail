@@ -1,8 +1,13 @@
 .env
+.env.*
 *.env
 !.env.example
 /bin/
 /dm
+.next/
+relay-tls/
+backup-*/
+/data/
 
 apps/dashboard/playwright-report/
 apps/dashboard/test-results/

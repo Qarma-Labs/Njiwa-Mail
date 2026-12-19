@@ -33,6 +33,7 @@ import {
   CopyButton,
   DataState,
   Empty,
+  escapeHtml,
   Field,
   inputClass,
   PageHeader,
@@ -287,7 +288,10 @@ function Reader({ id, onClose }: { id: string; onClose: () => void }) {
       {(m) => {
         const atts = (m.attachments as Row[]) ?? [];
         const from = s(m.envelope_from);
-        const quote = `<p></p><blockquote>${s(m.html) || s(m.text).replace(/\n/g, "<br>")}</blockquote>`;
+        // The quoted mail comes from an untrusted sender: it is reduced to
+        // text and escaped before it is inserted as HTML in the composer.
+        const quoted = s(m.text) || s(m.html).replace(/<[^>]*>/g, " ");
+        const quote = `<p></p><blockquote>${escapeHtml(quoted).replace(/\n/g, "<br>")}</blockquote>`;
         return (
           <article className="rounded-xl border bg-card">
             <div className="flex flex-wrap items-center gap-1 border-b p-2">
