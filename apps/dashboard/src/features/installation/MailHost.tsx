@@ -171,52 +171,59 @@ export function MailHost() {
                   )}
                 </Section>
               )}
-              <HostFlow />
               <div id="host-install" className="scroll-mt-24">
                 <HostInstall />
               </div>
+              <HostFlow />
               <Section title={phrase("Commands to run on the host instead")}>
-                <div className="mb-2 flex flex-wrap gap-2 text-xs">
-                  <label className="grid gap-1">
-                    {phrase("Hostname for the commands")}
-                    <input
-                      className="rounded border bg-background px-2 py-1"
-                      value={hostField}
-                      onChange={(e) => setHostField(e.target.value)}
-                    />
-                  </label>
-                  <label className="grid gap-1">
-                    {phrase("Digest of the plan you reviewed")}
-                    <input
-                      className="rounded border bg-background px-2 py-1"
-                      value={digestField}
-                      onChange={(e) => setDigestField(e.target.value)}
-                    />
-                  </label>
-                </div>
-                {(d.commands_need ?? []).includes("hostname") && (
-                  <p className="mb-2 text-xs">{phrase("Enter the public mail hostname.")}</p>
-                )}
-                {(d.commands_need ?? []).includes("domain") && (
-                  <p className="mb-2 text-xs">
-                    {phrase("Verify a sending domain in a project first.")}
-                  </p>
-                )}
-                {(d.commands_need ?? []).includes("digest") && (
-                  <p className="mb-2 text-xs text-muted-foreground">
-                    {phrase(
-                      "Run the plan command, then enter its digest to get the apply command.",
+                <details className="text-xs">
+                  <summary className="cursor-pointer font-medium text-muted-foreground">
+                    {phrase("Show manual SSH commands (only needed if the host agent is offline)")}
+                  </summary>
+                  <div className="mt-3">
+                    <div className="mb-2 flex flex-wrap gap-2 text-xs">
+                      <label className="grid gap-1">
+                        {phrase("Hostname for the commands")}
+                        <input
+                          className="rounded border bg-background px-2 py-1"
+                          value={hostField}
+                          onChange={(e) => setHostField(e.target.value)}
+                        />
+                      </label>
+                      <label className="grid gap-1">
+                        {phrase("Digest of the plan you reviewed")}
+                        <input
+                          className="rounded border bg-background px-2 py-1"
+                          value={digestField}
+                          onChange={(e) => setDigestField(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    {(d.commands_need ?? []).includes("hostname") && (
+                      <p className="mb-2 text-xs">{phrase("Enter the public mail hostname.")}</p>
                     )}
-                  </p>
-                )}
-                <ol className="space-y-2 text-xs">
-                  {commands.map((c) => (
-                    <li key={c} className="flex items-start gap-2">
-                      <code className="break-all rounded bg-muted p-2">{c}</code>
-                      <CopyButton text={c} label="command" />
-                    </li>
-                  ))}
-                </ol>
+                    {(d.commands_need ?? []).includes("domain") && (
+                      <p className="mb-2 text-xs">
+                        {phrase("Verify a sending domain in a project first.")}
+                      </p>
+                    )}
+                    {(d.commands_need ?? []).includes("digest") && (
+                      <p className="mb-2 text-xs text-muted-foreground">
+                        {phrase(
+                          "Run the plan command, then enter its digest to get the apply command.",
+                        )}
+                      </p>
+                    )}
+                    <ol className="space-y-2 text-xs">
+                      {commands.map((c) => (
+                        <li key={c} className="flex items-start gap-2">
+                          <code className="break-all rounded bg-muted p-2">{c}</code>
+                          <CopyButton text={c} label="command" />
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                </details>
               </Section>
               <Section title={phrase("Installer runs")}>
                 {receipts.length === 0 ? (

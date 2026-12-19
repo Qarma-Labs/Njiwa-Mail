@@ -99,4 +99,55 @@ export const swSetup: Record<string, string> = {
   "Sending IP (optional)": "IP ya kutuma (si lazima)",
   "The host agent is in queue-only mode. To enable one-click installation from the dashboard, re-run:":
     "Wakala wa seva yuko katika hali ya foleni pekee. Ili kuwezesha usakinishaji wa kubofya mara moja kutoka kwenye dashibodi, endesha tena:",
+  // Interactive Mail Host Setup Wizard
+  "Activate live delivery": "Washa utumaji wa moja kwa moja",
+  "Activating…": "Inawasha…",
+  "Connection test passed. You can now activate live delivery.":
+    "Jaribio la muunganisho limefaulu. Sasa unaweza kuwasha utumaji wa moja kwa moja.",
+  Digest: "Muhtasari",
+  "FQDN with an A record and PTR pointing to this VPS (or leave empty for MAIL_HOSTNAME).":
+    "FQDN yenye rekodi ya A na PTR zinazoelekeza kwenye VPS hii (au acha tupu kutumia MAIL_HOSTNAME).",
+  "Installation plan ready": "Mpango wa usakinishaji uko tayari",
+  "Installer stages": "Hatua za kisakinishaji",
+  "Interactive mail server provisioning for this VPS: preflight checks, reviewable plan, live Postfix + OpenDKIM installation, DNS setup, and one-click activation.":
+    "Usanidi shirikishi wa seva ya barua kwa VPS hii: ukaguzi wa awali, mpango wa kukagua, usakinishaji wa moja kwa moja wa Postfix + OpenDKIM, usanidi wa DNS, na uwashaji wa kubofya mara moja.",
+  "Live host output": "Matokeo ya moja kwa moja ya seva",
+  "Live server preflight checks": "Ukaguzi wa awali wa moja kwa moja wa seva",
+  "Managed mail server is now active for live delivery.":
+    "Seva ya barua inayosimamiwa sasa inafanya kazi kwa utumaji wa moja kwa moja.",
+  "Plan ready — review and approve below.": "Mpango uko tayari — kagua na uidhinishe hapa chini.",
+  "Planning…": "Inapanga…",
+  "Postfix & OpenDKIM installed on your VPS": "Postfix na OpenDKIM zimesakinishwa kwenye VPS yako",
+  "Return-Path domain for bounce processing (optional).":
+    "Kikoa cha Return-Path kwa uchakataji wa barua zilizorudishwa (si lazima).",
+  "Show manual SSH commands (only needed if the host agent is offline)":
+    "Onyesha amri za SSH za mkono (zinahitajika tu ikiwa wakala wa seva hayuko mtandaoni)",
+  "Use suggested:": "Tumia pendekezo:",
+  "Verify these DNS records for your mail host:":
+    "Thibitisha rekodi hizi za DNS kwa seva yako ya barua:",
+  "Waiting for host output…": "Inasubiri matokeo ya seva…",
+  // Wizard stages, stack preview, and live install phases
+  "Server & preflight": "Seva na ukaguzi",
+  "Configure host": "Sanidi seva",
+  "Plan & install": "Panga na sakinisha",
+  "DNS & activate": "DNS na uwashaji",
+  "Host agent ready": "Wakala wa seva yuko tayari",
+  "Host agent (install disabled)": "Wakala wa seva (usakinishaji umezimwa)",
+  "Host agent offline": "Wakala wa seva hayuko mtandaoni",
+  "Postfix MTA": "Postfix MTA",
+  "Outbound SMTP & mTLS submission": "SMTP ya kutuma na uwasilishaji wa mTLS",
+  OpenDKIM: "OpenDKIM",
+  "2048-bit RSA signing per domain": "Usaini wa RSA biti 2048 kwa kila kikoa",
+  "Mutual TLS": "TLS ya pande zote",
+  "Dedicated CA & client cert": "CA maalum na cheti cha mteja",
+  "Firewall & backup": "Ngome na nakala rudufu",
+  "nftables lock + 1-click rollback": "Kufuli ya nftables na kurejesha kwa kubofya mara moja",
+  "Stop managed services": "Simamisha huduma zinazosimamiwa",
+  "Restore backups & firewall": "Rejesha nakala rudufu na ngome",
+  "Verify host state": "Thibitisha hali ya seva",
+  "Refresh package index & dry-run": "Sasisha orodha ya vifurushi na majaribio",
+  "Install Postfix & OpenDKIM": "Sakinisha Postfix na OpenDKIM",
+  "Build lookup maps, DKIM & mTLS certs": "Jenga ramani, DKIM na vyeti vya mTLS",
+  "Validate config & nftables firewall": "Thibitisha usanidi na ngome ya nftables",
+  "Start & verify mail services": "Anzisha na thibitisha huduma za barua",
 };
