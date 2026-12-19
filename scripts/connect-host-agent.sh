@@ -143,7 +143,11 @@ env_set MTA_AGENT_TOKEN "$TOKEN"
 if [ -z "$(env_get INBOUND_ALLOWED_SOURCES)" ]; then
 	env_set INBOUND_ALLOWED_SOURCES "172.30.0.1"
 fi
-docker compose -f compose.yaml -f compose.mta-agent.yaml --profile inbound up -d
+if [ -n "$(env_get INBOUND_DOMAIN)$(env_get BOUNCE_ADDRESS)$(env_get IMAP_HOST)" ]; then
+	docker compose -f compose.yaml -f compose.mta-agent.yaml --profile inbound up -d
+else
+	docker compose -f compose.yaml -f compose.mta-agent.yaml up -d
+fi
 
 echo "[5/5] Recording initial read-only server scan..."
 sh -c 'set -a; . /etc/njiwa-mail/env; /usr/local/bin/njiwa-mail discover -record' || true
