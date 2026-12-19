@@ -33,8 +33,9 @@ ProtectKernelModules=true
 ProtectControlGroups=true
 RestrictAddressFamilies=AF_UNIX
 # postsuper writes the Postfix spool; leave the rest of the filesystem read-only.
+# Leading '-' lets the agent start on a fresh VPS before Postfix is installed.
 ProtectSystem=strict
-ReadWritePaths=/var/spool/postfix /var/lib/postfix /run/njiwa-mail
+ReadWritePaths=-/var/spool/postfix -/var/lib/postfix /run/njiwa-mail
 
 [Install]
 WantedBy=multi-user.target
