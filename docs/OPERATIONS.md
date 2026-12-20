@@ -714,7 +714,7 @@ The scheduler (and the worker, harmlessly twice) runs retention every `RETENTION
 `METADATA_RETENTION` (30d), and clears any payload on a non-active row older than `UNKNOWN_PAYLOAD_PURGE` (≤24h; content is normally cleared at the terminal outcome).
 Also (F10, Settings): delivery evidence (`delivery_events_retention_days`, default 90) and installer receipts
 (`installer_receipts_retention_days`, default 365; the receipt that proves a profile's installation and the newest receipt of each profile are never removed).
-Each run also seals up to 200 inbound attachment files written before encryption at rest; `njiwa-mail attachments encrypt` converts all of them now.
+Each run also seals up to 200 inbound attachment files written before encryption at rest; `njiwa-mail attachments encrypt` converts all of them now. `njiwa-mail attachments check` reports files on disk that have no database row, rows whose files are missing, and leftover temp files; `attachments repair` removes the leftovers and leaves missing files for a restore from backup.
 
 **Encryption at rest.** Inbound attachments are stored sealed with `ENCRYPTION_KEY` (AES-GCM, bound to the attachment id) and decrypted on download; losing the key makes them unreadable, like queued mail. The raw spool file (`DATA_DIR/spool`) is plaintext until parsed, normally seconds. Backups copy the sealed files.
 
@@ -736,7 +736,7 @@ One-off: `njiwa-mail retention`. **Backups can retain older encrypted data until
 
 ## Backups
 
-`scripts/backup.sh [OUT_DIR]` (reads `DATABASE_URL`, `DATA_DIR`) writes, owner-only, with a `MANIFEST.sha256`:
+`scripts/backup.sh [OUT_DIR]` (reads `DATABASE_URL`, `DATA_DIR`) writes, owner-only, with a `MANIFEST.sha256`. It refuses to run without `DATA_DIR` or `DATA_VOLUME`, because a database dump alone cannot restore attachments or the inbound spool (`BACKUP_DB_ONLY=1` overrides that for a dump-only copy):
 
 | File | Contents |
 |---|---|

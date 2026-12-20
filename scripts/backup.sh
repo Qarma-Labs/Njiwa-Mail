@@ -17,6 +17,15 @@
 set -eu
 umask 077
 out=${1:-"./backup-$(date -u +%Y%m%dT%H%M%SZ)"}
+# A database dump without DATA_DIR cannot restore attachments or the inbound spool.
+if [ -z "${DATA_VOLUME:-}" ]; then
+  if [ -z "${DATA_DIR:-}" ] || [ ! -d "${DATA_DIR}" ]; then
+    if [ "${BACKUP_DB_ONLY:-0}" != 1 ]; then
+      echo "set DATA_DIR or DATA_VOLUME; a database dump alone is not a complete backup (BACKUP_DB_ONLY=1 to override)" >&2
+      exit 1
+    fi
+  fi
+fi
 # Managed host capture is explicit: application backup never inspects mail keys.
 [ ! -e "$out" ] || { echo "backup output must be a new directory" >&2; exit 1; }
 [ "${BACKUP_QUEUE:-0}" != 1 ] || [ "${BACKUP_MANAGED:-0}" = 1 ] || { echo "BACKUP_QUEUE=1 requires BACKUP_MANAGED=1" >&2; exit 1; }

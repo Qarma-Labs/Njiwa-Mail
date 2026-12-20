@@ -84,6 +84,8 @@ Runtime:
                               current key; -check only counts. Repeat until nothing is left, then drop ENCRYPTION_KEY_PREVIOUS
   attachments encrypt         seal inbound attachment files written before encryption at rest (safe to repeat)
   attachments migrate         with ATTACHMENT_STORE=s3: move sealed attachment files from DATA_DIR to the bucket (safe to repeat)
+  attachments check           report attachment and spool files that do not match the database (changes nothing)
+  attachments repair          remove orphan files and leftover temp files; missing files stay reported for restore
 
 Provisioning (operator CLI only):
   project create -name N
@@ -329,6 +331,33 @@ func runWithDatabase(ctx context.Context, args []string) {
 			fmt.Printf("re-sealed %d values with the current key; run `rekey -check` to confirm, then remove ENCRYPTION_KEY_PREVIOUS\n", rep.Changed())
 		}
 	case "attachments":
+		if len(args) == 1 && args[0] == "check" {
+			rep, err := svc.CheckStorage(ctx)
+			if err != nil {
+				die(err)
+			}
+			if err := json.NewEncoder(os.Stdout).Encode(rep); err != nil {
+				die(err)
+			}
+			if !rep.OK() {
+				os.Exit(1)
+			}
+			return
+		}
+		if len(args) == 1 && args[0] == "repair" {
+			n, rep, err := svc.RepairStorage(ctx)
+			if err != nil {
+				die(err)
+			}
+			fmt.Printf("removed %d leftover files\n", n)
+			if err := json.NewEncoder(os.Stdout).Encode(rep); err != nil {
+				die(err)
+			}
+			if !rep.OK() {
+				os.Exit(1)
+			}
+			return
+		}
 		if len(args) == 1 && args[0] == "migrate" {
 			total, skipped := 0, 0
 			for {
@@ -350,7 +379,7 @@ func runWithDatabase(ctx context.Context, args []string) {
 			return
 		}
 		if len(args) == 0 || args[0] != "encrypt" {
-			die(errors.New("usage: attachments encrypt|migrate"))
+			die(errors.New("usage: attachments encrypt|migrate|check|repair"))
 		}
 		total := 0
 		for {

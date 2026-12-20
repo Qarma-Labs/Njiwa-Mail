@@ -534,7 +534,7 @@ func (s *Service) EncryptLegacyAttachments(ctx context.Context, limit int) (int,
 			return n, err
 		}
 		newRel := it.rel + ".enc"
-		if err := os.WriteFile(filepath.Join(filepath.Dir(full), filepath.Base(newRel)), sealed, 0o600); err != nil {
+		if err := writeFileAtomic(filepath.Join(filepath.Dir(full), filepath.Base(newRel)), sealed, 0o600); err != nil {
 			return n, err
 		}
 		tag, err := s.Pool.Exec(ctx, `UPDATE inbound_attachments SET storage_path=$2, encrypted=true WHERE id=$1 AND NOT encrypted`, it.id, newRel)

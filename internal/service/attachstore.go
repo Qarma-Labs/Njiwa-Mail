@@ -28,7 +28,34 @@ func (s *Service) attachPut(ctx context.Context, rel string, sealed []byte) erro
 	if err := os.MkdirAll(filepath.Dir(full), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(full, sealed, 0o600)
+	return writeFileAtomic(full, sealed, 0o600)
+}
+
+// writeFileAtomic writes to a sibling temp file and renames it into place, so a
+// crash or a full disk cannot leave a truncated attachment at the final path.
+func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
+	tmp := path + ".tmp"
+	os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // attachGet reads a stored file. inStore tells where it was found (the bucket, or the disk).
