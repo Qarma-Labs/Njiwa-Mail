@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { I18nProvider, useI18n } from "./i18n";
 
 function TestConsumer() {
@@ -15,7 +15,7 @@ function TestConsumer() {
 }
 
 describe("i18n", () => {
-  it("defaults to English and supports switching to Swahili", () => {
+  it("defaults to English and supports switching to Swahili", async () => {
     render(
       <I18nProvider>
         <TestConsumer />
@@ -26,7 +26,9 @@ describe("i18n", () => {
     expect(screen.getByTestId("title")).toHaveTextContent("Welcome to your dashboard");
 
     fireEvent.click(screen.getByText("Set Swahili"));
-    expect(screen.getByTestId("locale")).toHaveTextContent("sw");
+    await waitFor(() => {
+      expect(screen.getByTestId("locale")).toHaveTextContent("sw");
+    });
     expect(screen.getByTestId("title")).toHaveTextContent("Karibu kwenye dashibodi yako");
   });
 

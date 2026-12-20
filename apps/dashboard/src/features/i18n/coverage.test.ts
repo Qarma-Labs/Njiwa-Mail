@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { swExtra } from "./sw-extra";
-import { swPhrases } from "./i18n";
+import { swPhrases } from "./sw-phrases";
 
 // Every literal passed to phrase() must have a Kiswahili translation, so a new
 // screen cannot ship half-translated. Dynamic strings (template literals with
