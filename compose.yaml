@@ -1,4 +1,4 @@
-# Njiwa Mail: standalone stack (own PostgreSQL, API, worker, scheduler, inbound).
+# Njiwa Mail: standalone stack (own PostgreSQL, API, worker, scheduler, inbound, docs).
 # Independent of any client application and of any mail server's Compose project.
 # Usage: cp .env.example .env && edit .env && docker compose up -d --build
 #
@@ -35,7 +35,7 @@ services:
   frontend:
     build:
       context: ./apps/dashboard
-      # Where the public docs are published (compose.docs.yaml), e.g. https://mail.example.com.
+      # Optional override. Empty means the dashboard links to /docs on this origin.
       args: { VITE_DOCS_URL: "${VITE_DOCS_URL:-}" }
     restart: unless-stopped
     # Host ports are configurable so Njiwa-Mail never competes with an
@@ -44,6 +44,33 @@ services:
     networks: [internal]
     depends_on:
       api: { condition: service_healthy }
+      docs: { condition: service_healthy }
+
+  # Public documentation on the same origin as the dashboard (/docs). The
+  # dashboard container proxies those paths here, so a default install does
+  # not need a second host name. compose.docs.yaml remains for a dedicated
+  # docs host.
+  docs:
+    build:
+      context: .
+      dockerfile: apps/docs/Dockerfile
+      args:
+        DOCS_BASE_URL: ${DOCS_BASE_URL:-${PUBLIC_URL:-http://127.0.0.1:3000}}
+        DOCS_COMMIT: ${DOCS_COMMIT:-dev}
+    image: njiwa-mail-docs:local
+    restart: unless-stopped
+    ports: ["127.0.0.1:${NJIWA_DOCS_PORT:-8088}:8080"]
+    networks: [internal]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/docs"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    deploy: { resources: { limits: { memory: 64m } } }
 
   postgres:
     image: postgres:16.4-alpine

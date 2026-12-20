@@ -78,13 +78,14 @@ type Needs struct {
 	Subnet         string // NJIWA_SUBNET
 	APIPort        int    // NJIWA_API_PORT
 	DashboardPort  int    // NJIWA_DASHBOARD_PORT
+	DocsPort       int    // NJIWA_DOCS_PORT
 	InboundPort    int    // NJIWA_INBOUND_PORT
 	SubmissionPort int    // managed: worker submission listener
 	MilterPort     int    // managed: OpenDKIM
 }
 
 func DefaultNeeds() Needs {
-	return Needs{Subnet: "172.30.0.0/24", APIPort: 8080, DashboardPort: 3000, InboundPort: 2525, SubmissionPort: 10587, MilterPort: 8891}
+	return Needs{Subnet: "172.30.0.0/24", APIPort: 8080, DashboardPort: 3000, DocsPort: 8088, InboundPort: 2525, SubmissionPort: 10587, MilterPort: 8891}
 }
 
 type Issue struct {
@@ -220,7 +221,7 @@ func Recommend(r *Report, n Needs) Recommendation {
 	for _, np := range []struct {
 		port      int
 		what, env string
-	}{{n.APIPort, "the Njiwa-Mail API", "NJIWA_API_PORT"}, {n.DashboardPort, "the dashboard", "NJIWA_DASHBOARD_PORT"}, {n.InboundPort, "the inbound listener", "NJIWA_INBOUND_PORT"}} {
+	}{{n.APIPort, "the Njiwa-Mail API", "NJIWA_API_PORT"}, {n.DashboardPort, "the dashboard", "NJIWA_DASHBOARD_PORT"}, {n.DocsPort, "the documentation site", "NJIWA_DOCS_PORT"}, {n.InboundPort, "the inbound listener", "NJIWA_INBOUND_PORT"}} {
 		for _, p := range r.PortsIn(np.port) {
 			if isNjiwa(p, n) {
 				continue

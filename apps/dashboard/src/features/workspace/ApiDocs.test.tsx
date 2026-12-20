@@ -45,6 +45,7 @@ it("shows how to get a documentation link instead of a dead one when none is con
   links.docs = "";
   renderDocs();
   expect(await screen.findByText(/No documentation site is configured/)).toBeInTheDocument();
+  expect(screen.getByText(/Start the docs service with Docker Compose/)).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "API reference" })).not.toBeInTheDocument();
 });
 

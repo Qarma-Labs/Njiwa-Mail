@@ -1,9 +1,21 @@
 // Public, non-secret links. Empty values hide their associated links.
-// VITE_DOCS_URL is the origin of the public documentation site (apps/docs/, see docs/public-portal/DEPLOY.md);
-// there is no central hosted docs site, so it is empty unless the operator publishes one.
+// VITE_DOCS_URL is an optional override for the documentation origin. When it
+// is empty, a production dashboard uses this page's origin: Compose serves
+// /docs next to the operator UI. Local Vite stays empty unless you set the URL.
+function docsOrigin(): string {
+  const configured = String(import.meta.env.VITE_DOCS_URL ?? "").trim();
+  if (configured) return configured.replace(/\/+$/, "");
+  if (import.meta.env.PROD && typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin;
+  }
+  return "";
+}
+
 export const welcomeLinks = {
   github: import.meta.env.VITE_GITHUB_URL ?? "https://github.com/dadyutenga/Njiwa-Mail",
-  docs: import.meta.env.VITE_DOCS_URL ?? "",
+  get docs() {
+    return docsOrigin();
+  },
 };
 
 /**

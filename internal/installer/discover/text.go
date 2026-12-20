@@ -8,7 +8,7 @@ import (
 
 // interestingPorts are shown in the summary: mail, web, and Njiwa's own.
 var interestingPorts = map[int]string{25: "SMTP", 465: "SMTPS", 587: "submission", 993: "IMAPS", 995: "POP3S", 143: "IMAP", 110: "POP3",
-	80: "HTTP", 443: "HTTPS", 8080: "Njiwa API", 3000: "Njiwa dashboard", 2525: "Njiwa inbound", 5432: "PostgreSQL", 10587: "Njiwa submission", 8891: "DKIM signer"}
+	80: "HTTP", 443: "HTTPS", 8080: "Njiwa API", 3000: "Njiwa dashboard", 8088: "Njiwa docs", 2525: "Njiwa inbound", 5432: "PostgreSQL", 10587: "Njiwa submission", 8891: "DKIM signer"}
 
 // Text renders a report for a terminal.
 func Text(r *Report) string {

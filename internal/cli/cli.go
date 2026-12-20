@@ -1403,7 +1403,7 @@ func discoverNeeds() discover.Needs {
 	for _, v := range []struct {
 		env string
 		dst *int
-	}{{"NJIWA_API_PORT", &n.APIPort}, {"NJIWA_DASHBOARD_PORT", &n.DashboardPort}, {"NJIWA_INBOUND_PORT", &n.InboundPort}} {
+	}{{"NJIWA_API_PORT", &n.APIPort}, {"NJIWA_DASHBOARD_PORT", &n.DashboardPort}, {"NJIWA_DOCS_PORT", &n.DocsPort}, {"NJIWA_INBOUND_PORT", &n.InboundPort}} {
 		if p, err := strconv.Atoi(os.Getenv(v.env)); err == nil && p > 0 {
 			*v.dst = p
 		}

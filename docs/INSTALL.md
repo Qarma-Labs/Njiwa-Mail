@@ -99,13 +99,17 @@ any point and continue later from any device, because every step is read from th
    ports 25, 465, 587, 993 and 995. It also lists reverse proxies, certificates, Docker networks, CPU, memory, disk and public addresses.
    Then it recommends a mode and explains anything that blocks managed mode. It reads only `MAILCOW_HOSTNAME` from Mailcow's
    configuration, never its passwords. If it reports a port or network conflict for Njiwa-Mail itself, set the variable it names in
-   `.env` (`NJIWA_API_PORT`, `NJIWA_DASHBOARD_PORT`, `NJIWA_INBOUND_PORT` or `NJIWA_SUBNET`/`NJIWA_IP_RANGE`/`NJIWA_DB_IP`).
+   `.env` (`NJIWA_API_PORT`, `NJIWA_DASHBOARD_PORT`, `NJIWA_DOCS_PORT`, `NJIWA_INBOUND_PORT` or `NJIWA_SUBNET`/`NJIWA_IP_RANGE`/`NJIWA_DB_IP`).
 
    Start the stack and create the first user:
 
    ```bash
    docker compose --profile inbound up -d
    ```
+
+   The same command starts the documentation site. Open `/docs` on the dashboard host
+   (for example `https://mail.example.com/docs`). Set `PUBLIC_URL` in `.env` to that
+   public origin so the docs name your instance.
 
    Open the dashboard: a new installation starts with the **setup wizard** (organization name and first account) and
    closes it for good afterwards. Until then anyone who reaches the dashboard could create that account: set `SETUP_TOKEN`

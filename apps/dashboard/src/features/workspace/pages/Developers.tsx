@@ -757,7 +757,7 @@ export function ApiDocs() {
         <Section className="mb-4" title={phrase("Full documentation")}>
           <p className="text-xs text-muted-foreground">
             {phrase(
-              "No documentation site is configured for this installation. Publish the one in apps/docs/ and set VITE_DOCS_URL.",
+              "No documentation site is configured for this installation. Start the docs service with Docker Compose, or set VITE_DOCS_URL.",
             )}
           </p>
         </Section>

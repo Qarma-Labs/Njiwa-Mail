@@ -8,6 +8,8 @@ description: Run an instance with Docker Compose, the roles, health checks, and 
 ```bash
 cp .env.example .env     # fill POSTGRES_PASSWORD, ENCRYPTION_KEY, HMAC_KEY; leave SMTP_* empty for sandbox
 docker compose up -d --build
+# Dashboard: https://mail-api.example.com
+# Documentation: https://mail-api.example.com/docs
 
 CLI="docker compose run --rm api"
 $CLI project create -name myapp

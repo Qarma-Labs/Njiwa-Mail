@@ -1,7 +1,10 @@
-# The public documentation site, independent of the application stack.
+# Dedicated documentation host, independent of the application stack.
+# The default compose.yaml already starts docs and serves them at /docs on the
+# dashboard origin. Use this file only when docs live on their own host name.
 #   docker compose -f compose.docs.yaml build --build-arg DOCS_BASE_URL=https://docs.example.com --build-arg DOCS_COMMIT=$(git rev-parse --short HEAD)
 #   docker compose -f compose.docs.yaml up -d
 # Put it behind HTTPS with deploy/nginx-docs.conf. It holds no secrets and is never routed to /admin/v1.
+# Do not run this together with compose.yaml on the same NJIWA_DOCS_PORT.
 services:
   docs:
     build:

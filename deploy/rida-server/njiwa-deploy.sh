@@ -59,7 +59,7 @@ if [ "$changed" = ALL ] || printf '%s\n' "$changed" |
   api=1
 fi
 needs '^(apps/dashboard/|compose\.ya?ml$|compose\.production\.yaml$)' && frontend=1
-needs '^(apps/docs/|docs/openapi\.yaml$|skills/|clients/typescript/|compose\.docs\.yaml$)' && docs=1
+needs '^(apps/docs/|docs/openapi\.yaml$|skills/|clients/typescript/|compose\.docs\.yaml$|compose\.ya?ml$)' && docs=1
 needs '^internal/db/migrations/' && migrations=1
 log "deploying $short (previous ${prev:-none}): api=$api frontend=$frontend docs=$docs migrations=$migrations"
 
@@ -108,6 +108,11 @@ rollback() {
 build=""
 [ "$api" = 1 ] && build="$build api"
 [ "$frontend" = 1 ] && build="$build frontend"
+if $COMPOSE config --services | grep -qx docs; then
+  if [ "$docs" = 1 ] || ! docker image inspect njiwa-mail-docs:local >/dev/null 2>&1; then
+    build="$build docs"
+  fi
+fi
 if [ -n "$build" ]; then
   log "building:$build"
   # shellcheck disable=SC2086

@@ -1,8 +1,12 @@
 # Building and deploying the documentation site
 
-The site is a **static export** served by unprivileged nginx. There is no server runtime, no database, no secret at build or run time, and it never proxies to the application. It is independent of the application stack.
+The site is a **static export** served by unprivileged nginx. There is no server runtime, no database, no secret at build or run time, and it never proxies to the application.
 
-## Build and run
+A default `docker compose up -d --build` starts the docs service with the rest of the stack and serves it at `/docs` on the dashboard origin (for example `https://mail.example.com/docs`). Set `PUBLIC_URL` in `.env` so `llms.txt` names that origin. The dashboard links to `/docs` unless `VITE_DOCS_URL` is set.
+
+Use the steps below only when documentation is published on its **own** host name.
+
+## Build and run (dedicated docs host)
 
 ```bash
 docker compose -f compose.docs.yaml build \
@@ -18,7 +22,7 @@ Container properties: runs as an unprivileged user (uid 101), read-only root fil
 
 ## HTTPS and the reverse proxy
 
-Put it behind HTTPS with `deploy/nginx-docs.conf` on its **own host name**. Do not share a server block, host name or upstream with the application API (`deploy/nginx.conf`). The container answers 404 for `/admin`, `/v1`, `/console`, `/metrics`, `/health` and dotfiles, so a wrong proxy rule still cannot reach an API.
+On a dedicated docs host, put it behind HTTPS with `deploy/nginx-docs.conf`. On the application host, `deploy/nginx.conf` routes `/docs` and the agent files to the docs container; the dashboard container also proxies those paths, so an existing reverse proxy that already sends `/` to the dashboard still serves the documentation. The docs container answers 404 for `/admin`, `/v1`, `/console`, `/metrics`, `/health` and dotfiles, so a wrong proxy rule still cannot reach an API.
 
 ## Content-Security-Policy
 

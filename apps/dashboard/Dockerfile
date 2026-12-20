@@ -3,7 +3,8 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-# Public origin of the documentation site (apps/docs), baked into the bundle. Empty hides the link.
+# Optional public origin of the documentation site. Empty: the production
+# dashboard links to /docs on the same origin (the Compose docs service).
 ARG VITE_DOCS_URL=
 ENV VITE_DOCS_URL=$VITE_DOCS_URL
 RUN npm run build

@@ -170,7 +170,8 @@ The worker hands mail to Postfix over mutual TLS with certificates from the inst
 
 ## HTTPS and the host firewall
 
-**HTTPS.** `deploy/nginx.conf` is the reverse proxy: `/` → dashboard (`127.0.0.1:3000`), `/v1/` and `/admin/v1/` → API
+**HTTPS.** `deploy/nginx.conf` is the reverse proxy: `/` → dashboard (`127.0.0.1:3000`), `/docs` and the agent files → documentation
+(`127.0.0.1:8088`; the dashboard also proxies those paths), `/v1/` and `/admin/v1/` → API
 (`127.0.0.1:8080`); `/metrics` and `/health/*` answer 404 from outside (scrape them on `127.0.0.1:8080`); HTTP redirects to HTTPS
 except the ACME challenge path, so `certbot certonly --webroot -w /var/www/certbot -d <host>` and its renewals work. It sends HSTS,
 `nosniff`, `X-Frame-Options: DENY`, a referrer policy and a permissions policy, and hides the nginx version. Verified with
