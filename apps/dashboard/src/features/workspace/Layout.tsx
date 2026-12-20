@@ -649,7 +649,7 @@ function GlobalSearch() {
         size="sm"
         onClick={() => setOpen(true)}
         aria-label={phrase("Search")}
-        className="gap-2"
+        className="touch-target gap-2"
       >
         <Search size={17} />
         <span className="hidden text-muted-foreground lg:inline">{phrase("Search")}</span>
@@ -937,7 +937,7 @@ function Shell() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="md:hidden"
+                  className="touch-target md:hidden"
                   aria-label={phrase("Open navigation")}
                   onClick={() => setMobile(true)}
                 >

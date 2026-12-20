@@ -191,6 +191,7 @@ export function ThemeToggle() {
       variant="ghost"
       size="icon"
       onClick={toggle}
+      className="touch-target"
       aria-label={`Theme: ${theme}. Change theme`}
     >
       <SunMoon size={19} />

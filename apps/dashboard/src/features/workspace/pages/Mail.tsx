@@ -684,7 +684,7 @@ function MessageList({ preset, extended }: { preset?: { state?: string }; extend
                     <X size={14} aria-hidden="true" />
                   </button>
                 )}
-                <Button type="submit" size="sm" variant="secondary" className="h-7">
+                <Button type="submit" size="sm" variant="secondary" className="touch-target h-7">
                   {phrase("Find")}
                 </Button>
               </span>

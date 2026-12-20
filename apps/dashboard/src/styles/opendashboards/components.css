@@ -116,6 +116,27 @@
   box-shadow: 0 0 0 1px var(--od-border-strong);
 }
 
+/* Touch: header nav, search, theme, Find, and state chips are at least 44x44.
+   Icon glyphs stay at their own size; the extra space is padding. Desktop is unchanged.
+   Manual check: at 390px with a coarse pointer, those controls measure >= 44px and
+   the page does not scroll horizontally. Filter chips still scroll inside .od-chips. */
+@media (pointer: coarse) {
+  .touch-target {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .od-chip {
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+
+  .od-chips {
+    max-width: 100%;
+  }
+}
+
 .od-btn {
   display: inline-flex;
   align-items: center;
